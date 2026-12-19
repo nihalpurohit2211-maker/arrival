@@ -91,12 +91,18 @@ export function WindowBar({
   } else if (w?.margin != null) {
     marginSub = `${marginText} · ${band.short}`
     if (w.minExtensionMin != null && w.minExtensionMin > 0 && w.suggestedThrough) {
-      const totalExt = w.deadline != null ? Math.round((w.suggestedThrough - w.deadline) / MIN) : null
+      // N-01: the extension delta must be measured against the same target the CTA sends.
+      const totalExt =
+        w.deadline != null ? Math.ceil((w.suggestedThrough - w.deadline) / MIN) : null
       const minTarget = w.deadline != null ? time(w.deadline + w.minExtensionMin * MIN) : null
-      marginHint =
-        totalExt != null && minTarget
-          ? `Min +${w.minExtensionMin}m (${minTarget}) · Suggest ${time(w.suggestedThrough)} (+${totalExt}m)`
+      const extendLabel =
+        totalExt != null && totalExt > 0
+          ? `Extend +${totalExt}m → ${time(w.suggestedThrough)}`
           : `Suggest ${time(w.suggestedThrough)}`
+      marginHint =
+        totalExt != null && totalExt > 0 && minTarget
+          ? `${extendLabel} · Min +${w.minExtensionMin}m (${minTarget})`
+          : extendLabel
     } else if (w.coverage === 'TIGHT') {
       marginHint = 'Buffer under 3 min'
     } else if (w.coverage === 'BREACH') {
@@ -164,6 +170,9 @@ export function WindowBar({
     w?.suggestedThrough != null && (deadline == null || w.suggestedThrough > deadline)
       ? w.suggestedThrough
       : null
+  // N-01: label the suggested tick with its true distance from Committed through, not minExtensionMin.
+  const suggestedExtMin =
+    suggested != null && deadline != null ? Math.ceil((suggested - deadline) / MIN) : null
 
   const anchors = [now, earliest, latest, deadline, suggested].filter((x): x is number => x != null)
   const rawMin = anchors.length > 0 ? Math.min(...anchors) : now
@@ -288,9 +297,11 @@ export function WindowBar({
               <span
                 className="ia-window-suggest-tag"
                 style={{ left: `${suggestPct}%` }}
-                title="Minimum suggested extension to cover latest ETA"
+                title={`Suggested through ${time(suggested)}${
+                  suggestedExtMin != null ? ` (+${suggestedExtMin}m from committed)` : ''
+                }`}
               >
-                +{w?.minExtensionMin ?? 0}m
+                +{suggestedExtMin ?? w?.minExtensionMin ?? 0}m
               </span>
             )}
           </div>

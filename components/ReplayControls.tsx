@@ -269,7 +269,11 @@ export function ReplayControls({
           </button>
         </>
       )}
-      <small role="status" aria-live="polite">
+      <small
+        role="status"
+        aria-live="polite"
+        style={{ display: 'block', width: '100%', flexBasis: '100%', marginTop: 6 }}
+      >
         {statusText}
       </small>
     </div>
