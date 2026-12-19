@@ -33,18 +33,56 @@ Arrival Window is a local-first, deterministic emergency transport coordination 
 
 ---
 
-## Quick Start
+## Run Locally (Clone or Download ZIP)
 
-Requires **Node.js 24.14+** (major 24, using built-in `node:sqlite` and TypeScript stripping) and `npm`.
+Requires **Node.js 24 LTS (`24.14+`, major `24`)** (uses built-in `node:sqlite` and native TypeScript stripping) and **`npm`**. No API keys, hosted databases, or paid services are required.
+
+### 1. Download the project
+
+**Option A — Git clone (recommended):**
+
+```bash
+git clone https://github.com/nihalpurohit2211-maker/arrival.git
+cd arrival
+```
+
+**Option B — Download ZIP from GitHub:**
+
+1. Click **Code → Download ZIP** on `https://github.com/nihalpurohit2211-maker/arrival`.
+2. Extract the archive and open a terminal inside the extracted `arrival-master` folder (the folder containing `package.json`).
+
+### 2. Verify Node version
 
 ```bash
 node -v
+# Expected: v24.14.0 or newer within v24.x
+```
+
+If you use `nvm`, run `nvm use` inside the folder (reads `.nvmrc`).
+
+### 3. Install dependencies
+
+```bash
 npm ci
+```
+
+*(First install needs internet access to download npm packages.)*
+
+### 4. Build, verify, and start on localhost
+
+```bash
 npm run verify
 npm start
 ```
 
-Open `http://127.0.0.1:3000` (keep all tabs on the same loopback host; `arrival.sqlite` is created automatically on first API request):
+- `npm run verify` runs TypeScript checks, all automated tests, the canonical HTTP replay, and the production Next.js build.
+- `npm start` serves the app on **`http://127.0.0.1:3000`** (`arrival.sqlite` is created automatically on first API request).
+- Press `Ctrl+C` in the terminal to stop the server.
+- For development with hot reload, run `npm run dev` instead of `npm start`.
+
+### 5. Open the app in your browser
+
+Keep all tabs on the **same host** (`127.0.0.1:3000`):
 
 | Workspace | URL |
 |---|---|
@@ -55,6 +93,13 @@ Open `http://127.0.0.1:3000` (keep all tabs on the same loopback host; `arrival.
 | **Clinical Crew (Tablet-first)** | `http://127.0.0.1:3000/?role=crew` |
 | **Driver (Full-bleed Map)** | `http://127.0.0.1:3000/?role=driver` |
 | **Simulation Lab** | `http://127.0.0.1:3000/?role=simulation` |
+
+### Resetting & Troubleshooting
+
+- **Reset the demo:** Open **Simulation Lab** (`http://127.0.0.1:3000/?role=simulation`), choose a scenario (e.g. `Normal dispatch (17:00)`), and click **Reset scenario → Confirm reset**—or click **Reset** inside the **Demo Director** bar.
+- **Full database reset:** Stop the server, delete `arrival.sqlite`, `arrival.sqlite-wal`, and `arrival.sqlite-shm`, then run `npm start` again.
+- **Port 3000 already in use:** Start on another port (e.g. `npm start -- -p 3100`) and open `http://127.0.0.1:3100`.
+- **Running Playwright E2E:** Run `npx playwright install chromium` once, then `npm run e2e` (after `npm run build`). On Windows with Chrome already installed, set `CHROMIUM_PATH="C:\Program Files\Google\Chrome\Application\chrome.exe"`.
 
 ### 75-Second Canonical Replay
 
