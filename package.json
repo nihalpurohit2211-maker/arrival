@@ -1,0 +1,34 @@
+{
+  "name": "arrival",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "dev": "next dev --webpack -H 127.0.0.1",
+    "build": "next build --webpack",
+    "start": "next start -H 127.0.0.1",
+    "test": "node --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "benchmark": "node scripts/benchmark.ts",
+    "replay": "node scripts/replay.ts",
+    "e2e": "node scripts/browser.mjs",
+    "verify": "npm run typecheck && npm test && npm run replay && npm run build"
+  },
+  "type": "module",
+  "dependencies": {
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=24.14 <25"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "fake-indexeddb": "^6.2.9",
+    "playwright": "^1.66.0",
+    "typescript": "^5.9.3"
+  }
+}

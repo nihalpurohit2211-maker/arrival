@@ -1,0 +1,12 @@
+
+> arrival@1.0.0 replay
+> node scripts/replay.ts
+
+┌─────────┬────┬──────┬─────────────┬────────┬────────┬────────┐
+│ (index) │ at │ dest │ path        │ latest │ margin │ backup │
+├─────────┼────┼──────┼─────────────┼────────┼────────┼────────┤
+│ 0       │ 0  │ 'B'  │ 'K → J → B' │ 13     │ 3      │ 'C'    │
+│ 1       │ 4  │ 'B'  │ 'J → L → B' │ 21     │ -5     │ 'C'    │
+│ 2       │ 4  │ 'C'  │ 'J → C'     │ 18     │ 7      │ null   │
+└─────────┴────┴──────┴─────────────┴────────┴────────┴────────┘
+share → proposal → approve → sent → ack → accept → claim → flood → reconfirm → eta → release → decline → proposal → diversion → approve → sent → accept → claim → travel → arrive → handoff

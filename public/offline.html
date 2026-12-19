@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Offline · Arrival Window</title>
+<style>
+ body{margin:8vh auto;max-width:520px;padding:18px;color:#162e46;background:#f4f7fb;font:17px/1.45 system-ui}
+ h1{font-size:32px;line-height:1.1} strong{color:#974707} section{padding:18px;background:white;border:1px solid #d4dfe8;border-radius:10px}
+ button{padding:12px 22px;background:#115f67;color:white;border:none;font:inherit;border-radius:6px}
+ small{display:block;margin-top:12px;color:#476072}
+</style>
+<main>
+<strong>Offline · Simulation only</strong>
+<h1>Last known assignment</h1>
+<section aria-live="polite" id="card">No cached assignment. Contact dispatch.</section>
+<p>Read only. The route and hospital status may have changed. Contact dispatch to verify.</p>
+<button type="button" onclick="location.reload()">Try reconnecting</button>
+<small>Pending changes retry when this role reconnects.</small>
+</main>
+<script>
+const params = new URLSearchParams(location.search)
+const role = params.get('role')
+const id = params.get('caseId') || 'aw01'
+const card = document.querySelector('#card')
+function line(text) {
+  const p = document.createElement('p')
+  p.textContent = text
+  card.appendChild(p)
+}
+function ist(timestamp) {
+  return new Date(timestamp).toLocaleTimeString('en-GB',{timeZone:'Asia/Kolkata'})
+}
+if (['crew','driver'].includes(role) && !params.has('token')) {
+  const req = indexedDB.open('arrival-window-mobile-v1', 1)
+  req.onupgradeneeded = () => req.transaction.abort()
+  req.onsuccess = () => {
+    const tx = req.result.transaction('scopes','readonly')
+    const get = tx.objectStore('scopes').get(JSON.stringify([role,id]))
+    get.onsuccess = () => {
+      const state = get.result
+      if (!state) return
+      if (state.cache) {
+        const {view,syncedAt} = state.cache
+        const names = {K:'Kurla',J:'Kurla Jct',L:'LBS Marg',A:'A · BKC',B:'B · Sion',C:'C · Chembur'}
+        card.textContent = view.destination ? 'Hospital ' + names[view.destination] : 'No destination assigned'
+        line(view.route?.path.map(node => names[node] || node).join(' → ') || 'No route available')
+        if (view.eta) line('Last ETA ' + view.eta.map(ist).join(' – ') + ' IST (simulated)')
+        if (view.warning) line(view.warning)
+        line('Last sync ' + new Date(syncedAt).toLocaleString('en-GB',{timeZone:'Asia/Kolkata'}) + ' IST')
+      }
+      line('Pending updates · ' + state.queue.length)
+    }
+    req.result.close()
+  }
+}
+async function reconnect() {
+  if (!navigator.onLine) return
+  try {
+    const probe = await fetch('/offline.html', {method:'HEAD', cache:'no-store', signal:AbortSignal.timeout(3000)})
+    if (probe.ok) location.reload()
+  } catch { // Online events can precede service-worker network recovery.
+  }
+}
+addEventListener('online', () => setTimeout(reconnect, 400))
+setInterval(reconnect, 4000)
+</script>
+</html>

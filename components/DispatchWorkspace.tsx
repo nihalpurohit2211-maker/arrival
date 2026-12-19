@@ -1,0 +1,1089 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import type { View } from '../src/view.ts'
+import {
+  codes,
+  MIN,
+  PRESETS,
+  type Needs,
+  type Option,
+  type PresetId,
+  type Resource,
+} from '../src/domain.ts'
+import { nodes } from '../src/roads.ts'
+import { eta, roleUrl, time, type Send } from './shared'
+import { RouteMap } from './RouteMap'
+import { coverageBadge, WindowBar } from './WindowBar'
+import {
+  RESOURCE_GROUPS,
+  RESOURCE_META,
+  formatNeeds,
+  resourceLabel,
+} from './resources'
+import { AuditTimeline, humanizeHandoffReason, humanizeText } from './AuditTimeline'
+
+const isClosed = (v: View) => ['cancelled', 'handoff'].includes(v.journey)
+
+function computeSplitAcceptUntil(splitDesk: View, facility: string): number {
+  const isReconfirm = splitDesk.alert?.status === 'reconfirm'
+  if (splitDesk.eta && splitDesk.eta[1] != null) {
+    if (isReconfirm) {
+      return Math.max(splitDesk.alert?.until ?? 0, splitDesk.eta[1] + 2 * MIN)
+    }
+    const pad = facility === 'C' && splitDesk.eta[1] - splitDesk.now <= 14 * MIN ? 7 * MIN : 3 * MIN
+    return splitDesk.eta[1] + pad
+  }
+  return splitDesk.now + 16 * MIN
+}
+
+function GroupedNeedsEditor({
+  v,
+  send,
+  onDone,
+}: {
+  v: View
+  send: Send
+  onDone?: () => void
+}) {
+  const [needs, setNeeds] = useState<Needs>(v.needs ?? ['slot', 'team'])
+  const [preset, setPreset] = useState<PresetId | undefined>(v.preset)
+  const [search, setSearch] = useState('')
+
+  const q = search.trim().toLowerCase()
+  const matches = (r: Resource) => {
+    if (!q) return true
+    const m = RESOURCE_META[r]
+    return (
+      m.label.toLowerCase().includes(q) ||
+      m.short.toLowerCase().includes(q) ||
+      m.group.toLowerCase().includes(q) ||
+      m.aliases.some((a) => a.toLowerCase().includes(q))
+    )
+  }
+
+  const unchanged =
+    needs.length === (v.needs?.length ?? 0) &&
+    needs.every((n) => (v.needs ?? []).includes(n))
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <p className="ia-muted">
+        Trained crew selection only — never auto-diagnosis. Updating requirements triggers a fresh review.
+      </p>
+
+      <div className="ia-preset-row" role="group" aria-label="Emergency presets">
+        {(Object.keys(PRESETS) as PresetId[]).map((id) => (
+          <button
+            key={id}
+            type="button"
+            className={'ia-btn-sm' + (preset === id ? ' is-active' : '')}
+            title={PRESETS[id].summary}
+            onClick={() => {
+              setPreset(id)
+              setNeeds([...PRESETS[id].needs])
+            }}
+          >
+            {PRESETS[id].label}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <input
+          aria-label="Find a clinical resource"
+          placeholder="Search resources (e.g., ICU, CT, trauma, wide-bore)…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          style={{ flex: '1 1 240px' }}
+        />
+        <span className="ia-chip ia-chip-neutral">{needs.length} selected</span>
+      </div>
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+          gap: 10,
+          maxHeight: 280,
+          overflowY: 'auto',
+          paddingRight: 4,
+        }}
+      >
+        {RESOURCE_GROUPS.map((group) => {
+          const items = codes.filter((r) => RESOURCE_META[r].group === group && matches(r))
+          if (!items.length) return null
+          return (
+            <fieldset
+              key={group}
+              style={{
+                border: '1px solid var(--border)',
+                borderRadius: 8,
+                padding: '8px 10px',
+                margin: 0,
+                background: 'var(--canvas)',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 5,
+              }}
+            >
+              <legend
+                style={{
+                  fontSize: 11,
+                  fontWeight: 700,
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.05em',
+                  color: 'var(--muted)',
+                  padding: '0 4px',
+                }}
+              >
+                {group}
+              </legend>
+              {items.map((r) => {
+                const checked = needs.includes(r)
+                return (
+                  <label key={r} className="ia-check-item" style={{ fontSize: 12.5 }}>
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => {
+                        setPreset(undefined)
+                        setNeeds(checked ? needs.filter((n) => n !== r) : [...needs, r])
+                      }}
+                    />
+                    <span>{resourceLabel(r)}</span>
+                  </label>
+                )
+              })}
+            </fieldset>
+          )
+        })}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+        <span className="ia-muted">Selected: {formatNeeds(needs)}</span>
+        <button
+          type="button"
+          className="ia-btn-primary"
+          disabled={isClosed(v) || !needs.length || unchanged}
+          onClick={() => {
+            send({ type: 'needs', needs, ...(preset ? { preset } : {}) })
+            onDone?.()
+          }}
+        >
+          Update requirements
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function getFreshnessInfo(v: View, facilityId: string): { label: string; cls: string } {
+  const facility = v.facilities?.find((f) => f.id === facilityId)
+  if (!facility) return { label: 'Readiness unknown', cls: 'ia-chip-neutral' }
+  const required = v.needs ?? []
+  if (!required.length) return { label: 'No needs set', cls: 'ia-chip-neutral' }
+  let stale = 0
+  let missing = 0
+  for (const r of required) {
+    if (!facility.capabilities.includes(r)) {
+      missing += 1
+      continue
+    }
+    const obs = facility.observations.find((o) => o.resource === r)
+    if (!obs || obs.observedAt > v.now || !Number.isInteger(obs.count) || obs.count < 0) {
+      missing += 1
+    } else if (obs.freshUntil <= v.now) {
+      stale += 1
+    }
+  }
+  if (missing > 0) return { label: `Missing · ${missing}`, cls: 'ia-chip-warn' }
+  if (stale > 0) return { label: `Stale · ${stale}`, cls: 'ia-chip-warn' }
+  return { label: 'Data fresh', cls: 'ia-chip-ok' }
+}
+
+function getOptionBadge(
+  v: View,
+  o: Option,
+  best: string | null,
+  backup: string | null,
+): { icon: string; label: string; cls: string; category: string } {
+  const alert = v.alert
+  const isApproved = v.destination === o.id
+  const isThisAlert = alert?.facility === o.id
+
+  if (isThisAlert && alert.status === 'withdrawn') {
+    return { icon: '■', label: 'WITHDRAWN', cls: 'ia-band-bad', category: 'Withdrawn' }
+  }
+  if (isThisAlert && alert.status === 'declined') {
+    return { icon: '■', label: 'DECLINED', cls: 'ia-band-bad', category: 'Declined' }
+  }
+  if (isThisAlert && alert.status === 'refused') {
+    return { icon: '■', label: 'REFUSED', cls: 'ia-band-bad', category: 'Refused' }
+  }
+  if (isThisAlert && alert.status === 'expired') {
+    return { icon: '■', label: 'EXPIRED', cls: 'ia-band-bad', category: 'Expired' }
+  }
+
+  if (isApproved) {
+    if (isThisAlert && alert.status === 'accepted') {
+      const tier = alert.sourceTier === 'phone' ? 'ACCEPTED · PHONE' : 'ACCEPTED · DESK'
+      const cov = v.decision?.window.coverage
+      const cls = cov === 'BREACH' ? 'ia-band-bad' : cov === 'TIGHT' ? 'ia-band-warn' : 'ia-band-ok'
+      const icon = cov === 'BREACH' ? '▲' : cov === 'TIGHT' ? '◐' : '✓'
+      return { icon, label: tier, cls, category: alert.sourceTier === 'phone' ? 'Accepted (Phone)' : 'Accepted (Desk)' }
+    }
+    if (isThisAlert && alert.status === 'reconfirm') {
+      return { icon: '▲', label: 'RECONFIRM', cls: 'ia-band-bad', category: 'Reconfirm needed' }
+    }
+    if (isThisAlert && ['sent', 'received'].includes(alert.status)) {
+      return {
+        icon: '◐',
+        label: alert.status === 'received' ? 'APPROVED · RECEIVED' : 'APPROVED · SENT',
+        cls: 'ia-band-warn',
+        category: 'Approved',
+      }
+    }
+    const cb = coverageBadge(v.decision?.window.coverage ?? 'UNCONFIRMED')
+    return { ...cb, category: 'Approved' }
+  }
+
+  if (o.status === 'qualified') {
+    if (!v.destination && best === o.id) {
+      return { icon: '★', label: 'PROPOSED', cls: 'ia-band-ok', category: 'Proposed' }
+    }
+    if (backup === o.id) {
+      return { icon: '◇', label: 'BACKUP', cls: 'ia-band-ok', category: 'Backup' }
+    }
+    return { icon: '✓', label: 'QUALIFIED', cls: 'ia-band-ok', category: 'Qualified' }
+  }
+
+  if (o.status === 'unverified') {
+    return { icon: '○', label: 'UNCONFIRMED', cls: 'ia-band-muted', category: 'Unconfirmed' }
+  }
+  return { icon: '■', label: 'UNAVAILABLE', cls: 'ia-band-bad', category: 'Unavailable' }
+}
+
+export function DispatchWorkspace({
+  v,
+  send,
+  links,
+  onSelectCase,
+  onOpenDirector,
+  split,
+  onToggleSplit,
+  onRefresh,
+}: {
+  v: View
+  send: Send
+  links: string[]
+  onSelectCase: (id: string) => void
+  onOpenDirector?: () => void
+  split?: boolean
+  onToggleSplit?: () => void
+  onRefresh?: () => Promise<void>
+}) {
+  const [previewId, setPreviewId] = useState<string | null>(null)
+  const [drawer, setDrawer] = useState<'none' | 'inspector' | 'needs' | 'family' | 'audit' | 'phone'>('none')
+  const [inspectId, setInspectId] = useState<string | null>(null)
+  const [queueSearch, setQueueSearch] = useState('')
+  const [queueOpen, setQueueOpen] = useState(true)
+  const [phoneFacility, setPhoneFacility] = useState<string>(v.destination ?? 'B')
+  const [phoneRole, setPhoneRole] = useState('EMO Duty Officer')
+  const [phoneMinutes, setPhoneMinutes] = useState(16)
+  const [splitDesk, setSplitDesk] = useState<View | null>(null)
+  const [splitBusy, setSplitBusy] = useState(false)
+  const [splitError, setSplitError] = useState('')
+
+  const d = v.decision!
+  const targetId = v.destination ?? d.best ?? null
+  const committedOption = v.destination ? d.options.find((o) => o.id === v.destination) : undefined
+  const previewOption = previewId ? d.options.find((o) => o.id === previewId) : undefined
+  const currentOption = committedOption ?? d.options.find((o) => o.id === targetId)
+  const nearestA = d.options.find((o) => o.id === 'A')
+  const w = d.window
+
+  const totalLinks = v.activeLinkCount ?? links.length
+  const hasLinks = totalLinks > 0 || links.length > 0
+  const activeClaimsCount = v.claims?.filter((c) => c.status === 'active').length ?? 0
+  const totalClaimsCount = v.claims?.length ?? 0
+  const auditCount = v.history?.length ?? 0
+
+  const splitFacility = v.destination ?? d.best ?? 'B'
+
+  useEffect(() => {
+    if (!split) {
+      setSplitDesk(null)
+      setSplitError('')
+      return
+    }
+    let active = true
+    const loadDesk = async () => {
+      try {
+        const res = await fetch(
+          `/api?role=desk&facility=${splitFacility}&caseId=${v.caseId}`,
+          { cache: 'no-store' },
+        )
+        if (res.ok && active) setSplitDesk(await res.json())
+      } catch {
+        // ignore transient poll error in split pane
+      }
+    }
+    void loadDesk()
+    const timer = setInterval(() => void loadDesk(), 1500)
+    return () => {
+      active = false
+      clearInterval(timer)
+    }
+  }, [split, splitFacility, v.caseId, v.version])
+
+  const sendSplitDesk = async (fields: Record<string, unknown>) => {
+    if (!splitDesk || splitBusy) return
+    setSplitBusy(true)
+    setSplitError('')
+    try {
+      const res = await fetch('/api', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          role: 'desk',
+          caseId: splitDesk.caseId,
+          version: splitDesk.version,
+          epoch: splitDesk.epoch,
+          key: `split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          ...fields,
+        }),
+      })
+      const payload = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setSplitError(
+          typeof payload?.error === 'string'
+            ? `Desk action rejected (${payload.error}). Refreshing state.`
+            : `Desk action failed (HTTP ${res.status}).`,
+        )
+      }
+      await onRefresh?.()
+      const fresh = await fetch(
+        `/api?role=desk&facility=${splitFacility}&caseId=${v.caseId}`,
+        { cache: 'no-store' },
+      )
+      if (fresh.ok) setSplitDesk(await fresh.json())
+    } catch {
+      setSplitError('Network error while sending desk action. Check connection and retry.')
+    } finally {
+      setSplitBusy(false)
+    }
+  }
+
+  const primaryAction = (() => {
+    if (isClosed(v)) return null
+    if (w.coverage === 'BREACH' && v.destination && w.suggestedThrough) {
+      return (
+        <button
+          type="button"
+          className="ia-btn-primary"
+          onClick={() =>
+            send({
+              type: 'reconfirm',
+              facility: v.destination!,
+              alertId: v.alert?.id,
+            })
+          }
+        >
+          Ask {v.destination} to extend to {time(w.suggestedThrough)}
+        </button>
+      )
+    }
+    if (w.coverage === 'UNCONFIRMED' && !v.destination && d.best) {
+      return (
+        <button
+          type="button"
+          className="ia-btn-primary"
+          onClick={() => send({ type: 'approve', facility: d.best! })}
+        >
+          Approve &amp; pre-alert {d.best}
+        </button>
+      )
+    }
+    if (
+      (w.coverage === 'DECLINED' || w.coverage === 'WITHDRAWN' || w.coverage === 'EXPIRED') &&
+      d.best
+    ) {
+      return (
+        <button
+          type="button"
+          className="ia-btn-primary"
+          onClick={() => send({ type: 'approve', facility: d.best! })}
+        >
+          Approve &amp; pre-alert {d.best}
+        </button>
+      )
+    }
+    if (w.coverage === 'UNCONFIRMED' && v.destination) {
+      return (
+        <button
+          type="button"
+          className="ia-btn-secondary"
+          onClick={() => {
+            setPhoneFacility(v.destination!)
+            setDrawer('phone')
+          }}
+        >
+          Record phone confirmation
+        </button>
+      )
+    }
+    return null
+  })()
+
+  const secondaryAction =
+    w.coverage === 'BREACH' && d.backup ? (
+      <button
+        type="button"
+        className="ia-btn-secondary"
+        onClick={() => send({ type: 'approve', facility: d.backup! })}
+      >
+        Approve {d.backup}
+      </button>
+    ) : null
+
+  const filteredCases = (v.caseIds ?? [v.caseId]).filter((id) =>
+    id.toLowerCase().includes(queueSearch.trim().toLowerCase()),
+  )
+  const inspected = d.options.find((o) => o.id === inspectId) ?? currentOption
+
+  const splitAcceptUntil = splitDesk ? computeSplitAcceptUntil(splitDesk, splitFacility) : null
+  const splitClosed = splitDesk ? isClosed(splitDesk) : false
+
+  const gridStyle = split
+    ? { gridTemplateColumns: 'minmax(0, 1fr) 310px 260px' }
+    : !queueOpen
+      ? { gridTemplateColumns: 'minmax(0, 1fr) 330px' }
+      : undefined
+
+  return (
+    <div className="ia-command-layout">
+      {/* Compact workstation subbar */}
+      <div className="ia-subbar">
+        <div className="ia-subbar-left">
+          <button
+            type="button"
+            className="ia-btn-sm"
+            aria-expanded={queueOpen}
+            onClick={() => setQueueOpen((o) => !o)}
+            title={queueOpen ? 'Collapse case queue' : 'Show case queue'}
+            style={{ display: split ? 'none' : undefined }}
+          >
+            {queueOpen ? 'Hide queue' : `Queue (${filteredCases.length})`}
+          </button>
+          <span className="ia-chip ia-chip-neutral">{v.caseId.toUpperCase()}</span>
+          <span style={{ fontSize: 12.5 }}>
+            <strong style={{ color: 'var(--muted)', fontWeight: 600 }}>Required:</strong>{' '}
+            {formatNeeds(v.needs)}
+          </span>
+          {v.handoffException && (
+            <span className="ia-band ia-band-bad">
+              ▲ Handoff exception: {humanizeHandoffReason(v.handoffException.reason)} (review)
+            </span>
+          )}
+        </div>
+
+        <div className="ia-subbar-actions" style={{ gap: 6 }}>
+          {/* Group: Clinical & verification */}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <button
+              type="button"
+              className={'ia-btn-sm' + (drawer === 'needs' ? ' is-active' : '')}
+              onClick={() => setDrawer(drawer === 'needs' ? 'none' : 'needs')}
+            >
+              Needs
+            </button>
+            <button
+              type="button"
+              className={'ia-btn-sm' + (drawer === 'phone' ? ' is-active' : '')}
+              onClick={() => setDrawer(drawer === 'phone' ? 'none' : 'phone')}
+            >
+              Phone verify
+            </button>
+          </div>
+
+          <span aria-hidden="true" style={{ width: 1, height: 18, background: 'var(--border)' }} />
+
+          {/* Group: Family link (single Create family link button) */}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <button
+              type="button"
+              className={'ia-btn-sm' + (drawer === 'family' ? ' is-active' : '')}
+              onClick={() => setDrawer(drawer === 'family' ? 'none' : 'family')}
+            >
+              Family ({totalLinks})
+            </button>
+            <button
+              type="button"
+              className="ia-btn-sm"
+              disabled={isClosed(v)}
+              onClick={() => send({ type: 'share', minutes: 120 })}
+            >
+              Create family link
+            </button>
+            {links.length > 0 && (
+              <a className="ia-btn-sm" href={links[0]} target="_blank" rel="noreferrer">
+                Open family
+              </a>
+            )}
+            {hasLinks && (
+              <button
+                type="button"
+                className="ia-btn-sm"
+                onClick={() => send({ type: 'revoke' })}
+              >
+                Revoke links
+              </button>
+            )}
+          </div>
+
+          <span aria-hidden="true" style={{ width: 1, height: 18, background: 'var(--border)' }} />
+
+          {/* Group: Audit, Split, Director */}
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <button
+              type="button"
+              className={'ia-btn-sm' + (drawer === 'audit' ? ' is-active' : '')}
+              onClick={() => setDrawer(drawer === 'audit' ? 'none' : 'audit')}
+            >
+              Audit ({auditCount}) · Claims ({activeClaimsCount})
+            </button>
+            {onToggleSplit && (
+              <button
+                type="button"
+                className={'ia-btn-sm' + (split ? ' is-active' : '')}
+                onClick={onToggleSplit}
+              >
+                {split ? 'Single view' : 'Split desk'}
+              </button>
+            )}
+            {onOpenDirector && (
+              <button type="button" className="ia-btn-sm" onClick={onOpenDirector}>
+                Demo Director
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main grid */}
+      <div className={'ia-command-grid' + (split ? ' is-split' : '')} style={gridStyle}>
+        {/* Left Incident Queue */}
+        {queueOpen && !split && (
+          <aside className="ia-queue-pane" aria-label="Incident queue">
+            <div className="ia-pane-head">
+              <h2>Queue ({filteredCases.length})</h2>
+              <button
+                type="button"
+                className="ia-btn-sm"
+                onClick={() =>
+                  send({ type: 'create', caseId: 'aw' + Math.floor(100 + Math.random() * 899) })
+                }
+              >
+                + New
+              </button>
+            </div>
+            <input
+              aria-label="Filter cases"
+              placeholder="Search case…"
+              value={queueSearch}
+              onChange={(e) => setQueueSearch(e.target.value)}
+            />
+            <ul className="ia-case-list">
+              {filteredCases.map((id) => {
+                const selected = id === v.caseId
+                return (
+                  <li key={id}>
+                    <button
+                      type="button"
+                      className={'ia-case-btn' + (selected ? ' is-selected' : '')}
+                      onClick={() => onSelectCase(id)}
+                    >
+                      <strong>{id.toUpperCase()}</strong>
+                      <span
+                        className={
+                          selected
+                            ? 'ia-chip ia-chip-ok'
+                            : 'ia-chip ia-chip-neutral'
+                        }
+                        style={{ fontSize: 10.5, padding: '1px 6px' }}
+                      >
+                        {selected ? v.journey : 'Switch'}
+                      </span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+            {!filteredCases.length && <p className="ia-muted">No matching cases.</p>}
+          </aside>
+        )}
+
+        {/* Center Architectural Map */}
+        <div className="ia-map-col">
+          <RouteMap
+            v={v}
+            previewId={previewId}
+            onSelectFacility={(id: string) => setPreviewId(id)}
+          />
+
+          {/* Explicit preview notice when inspecting a non-committed route */}
+          {previewOption && previewOption.id !== v.destination && (
+            <div
+              className="ia-counterfactual"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+                borderColor: 'var(--slate)',
+                color: 'var(--graphite)',
+              }}
+            >
+              <span>
+                <strong>Previewing {nodes[previewOption.id]?.label ?? previewOption.name}</strong>{' '}
+                ({eta(previewOption)}) — dashed route is not approved yet.
+              </span>
+              <button
+                type="button"
+                className="ia-btn-sm"
+                onClick={() => setPreviewId(null)}
+              >
+                Clear preview
+              </button>
+            </div>
+          )}
+
+          {/* Computed counterfactual nearest-vs-selected strip */}
+          {nearestA && nearestA.id !== targetId && (
+            <div className="ia-counterfactual">
+              <span>
+                <strong>
+                  Nearest {nodes[nearestA.id]?.label ?? nearestA.name} ({eta(nearestA)}):
+                </strong>{' '}
+                {humanizeText(
+                  nearestA.reasons.find(
+                    (r) =>
+                      r.includes('unavailable') ||
+                      r.includes('missing') ||
+                      r.includes('Excluded') ||
+                      r.includes('No open'),
+                  ) ?? nearestA.status,
+                )}{' '}
+                — selecting {targetId ?? 'a qualified option'} avoids an unready first stop.
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Right Receiving Options Panel */}
+        <aside className="ia-candidates-pane" aria-label="Receiving options">
+          <div className="ia-pane-head">
+            <h2>Receiving options</h2>
+            <span className="ia-muted">
+              {d.backup ? `Backup · ${nodes[d.backup]?.label ?? d.backup}` : 'No backup'}
+            </span>
+          </div>
+
+          <div className="ia-candidate-list">
+            {d.options.map((o) => {
+              const isApproved = v.destination === o.id
+              const isPreview = previewId === o.id
+              const qualified = o.status === 'qualified'
+              const canApprove =
+                qualified &&
+                !isClosed(v) &&
+                v.journey !== 'arrived' &&
+                !(
+                  isApproved &&
+                  v.alert &&
+                  ['sent', 'received', 'accepted', 'reconfirm'].includes(v.alert.status)
+                )
+
+              const badge = getOptionBadge(v, o, d.best, d.backup)
+              const freshness = getFreshnessInfo(v, o.id)
+
+              const rawReason =
+                o.reasons.find(
+                  (r) =>
+                    r.includes('unavailable') ||
+                    r.includes('missing') ||
+                    r.includes('stale') ||
+                    r.includes('Excluded') ||
+                    r.includes('No open') ||
+                    r.includes('Coverage'),
+                ) ?? o.reasons[0]
+
+              const mainReason = rawReason ? humanizeText(rawReason) : 'All required resources ready'
+
+              return (
+                <article
+                  key={o.id}
+                  className={
+                    'ia-candidate-card' +
+                    (isApproved ? ' is-approved' : isPreview ? ' is-preview' : '')
+                  }
+                  onClick={() => setPreviewId(o.id)}
+                  aria-label={`Option ${o.name}, ${badge.category}`}
+                >
+                  <div className="ia-candidate-top">
+                    <div style={{ minWidth: 0 }}>
+                      <strong style={{ display: 'block', fontSize: 13.5 }}>
+                        {nodes[o.id]?.label ?? o.name}
+                      </strong>
+                      <span className="ia-candidate-eta">
+                        {eta(o)}
+                        {o.through != null ? ` · through ${time(o.through)}` : ''}
+                      </span>
+                    </div>
+                    <span className={`ia-band ${badge.cls}`} style={{ whiteSpace: 'nowrap', fontSize: 11 }}>
+                      <span aria-hidden="true">{badge.icon}</span> {badge.label}
+                    </span>
+                  </div>
+
+                  <p className="ia-candidate-reason">{mainReason}</p>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: 6,
+                      flexWrap: 'wrap',
+                      marginTop: 2,
+                    }}
+                  >
+                    <span className={`ia-chip ${freshness.cls}`} style={{ fontSize: 11 }}>
+                      {freshness.label}
+                    </span>
+                    <div className="ia-candidate-actions" style={{ marginTop: 0 }}>
+                      <button
+                        type="button"
+                        className="ia-btn-sm"
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          setInspectId(o.id)
+                          setDrawer('inspector')
+                        }}
+                      >
+                        Inspect
+                      </button>
+                      <a
+                        className="ia-btn-sm"
+                        href={roleUrl('desk', v.caseId, o.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        Desk {o.id}
+                      </a>
+                      <button
+                        type="button"
+                        className={isApproved ? 'ia-btn-sm' : 'ia-btn-primary ia-btn-sm'}
+                        disabled={!canApprove}
+                        onClick={(e) => {
+                          e.stopPropagation()
+                          send({ type: 'approve', facility: o.id })
+                        }}
+                      >
+                        {isApproved ? 'Approved' : `Approve ${o.id}`}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              )
+            })}
+          </div>
+        </aside>
+
+        {/* Optional Split Desk Pane */}
+        {split && splitDesk && (
+          <aside className="ia-split-desk" aria-label="Split receiving desk">
+            <div className="ia-pane-head">
+              <h2>Desk {splitFacility}</h2>
+              <span className="ia-chip ia-chip-neutral">v{splitDesk.version}</span>
+            </div>
+
+            {splitError && (
+              <p
+                className="ia-notice"
+                role="alert"
+                style={{ fontSize: 12, padding: '6px 8px' }}
+              >
+                {splitError}
+              </p>
+            )}
+
+            {splitClosed ? (
+              <p className="ia-muted">
+                Journey closed ({splitDesk.journey}). Actions disabled.
+              </p>
+            ) : splitDesk.alert ? (
+              <div className="ia-split-body">
+                <p style={{ fontSize: 13 }}>
+                  Alert{' '}
+                  <span
+                    className={
+                      'ia-band ' +
+                      (splitDesk.alert.status === 'accepted'
+                        ? 'ia-band-ok'
+                        : ['reconfirm', 'declined', 'withdrawn', 'refused', 'expired'].includes(
+                              splitDesk.alert.status,
+                            )
+                          ? 'ia-band-bad'
+                          : 'ia-band-warn')
+                    }
+                  >
+                    {splitDesk.alert.status.toUpperCase()}
+                  </span>{' '}
+                  · ETA{' '}
+                  <strong>
+                    {splitDesk.eta
+                      ? `${time(splitDesk.eta[0])}–${time(splitDesk.eta[1])}`
+                      : '—'}
+                  </strong>
+                </p>
+                <div className="ia-split-actions">
+                  <button
+                    type="button"
+                    className="ia-btn-sm"
+                    disabled={splitBusy || splitDesk.alert.status !== 'sent'}
+                    onClick={() =>
+                      void sendSplitDesk({
+                        type: 'ack',
+                        facility: splitFacility,
+                        alertId: splitDesk.alert!.id,
+                      })
+                    }
+                  >
+                    {splitBusy ? 'Sending…' : 'Acknowledge'}
+                  </button>
+                  <button
+                    type="button"
+                    className="ia-btn-primary ia-btn-sm"
+                    disabled={
+                      splitBusy ||
+                      splitDesk.journey === 'arrived' ||
+                      !['sent', 'received', 'reconfirm'].includes(splitDesk.alert.status) ||
+                      splitAcceptUntil == null
+                    }
+                    onClick={() =>
+                      void sendSplitDesk({
+                        type: 'accept',
+                        facility: splitFacility,
+                        alertId: splitDesk.alert!.id,
+                        until: splitAcceptUntil,
+                      })
+                    }
+                  >
+                    {splitDesk.alert.status === 'reconfirm'
+                      ? `Extend through ${time(splitAcceptUntil)}`
+                      : `Accept through ${time(splitAcceptUntil)}`}
+                  </button>
+                  <button
+                    type="button"
+                    className="ia-btn-sm"
+                    disabled={
+                      splitBusy ||
+                      !['sent', 'received', 'reconfirm'].includes(splitDesk.alert.status)
+                    }
+                    onClick={() =>
+                      void sendSplitDesk({
+                        type: 'decline',
+                        facility: splitFacility,
+                        alertId: splitDesk.alert!.id,
+                      })
+                    }
+                  >
+                    Decline
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <p className="ia-muted">No active alert at Desk {splitFacility}.</p>
+            )}
+          </aside>
+        )}
+      </div>
+
+      {/* Pinned Arrival Window Bar — B-8: only pass ETA when v.destination is committed */}
+      <WindowBar
+        now={v.now}
+        destination={v.destination}
+        journey={v.journey}
+        alert={v.alert}
+        windowState={w}
+        earliest={v.destination != null ? (committedOption?.earliest ?? null) : null}
+        latest={v.destination != null ? (committedOption?.latest ?? null) : null}
+        primaryAction={primaryAction}
+        secondaryAction={secondaryAction}
+      />
+
+      {/* Contextual Drawers */}
+      {drawer !== 'none' && (
+        <section className="ia-drawer" aria-label="Inspector drawer">
+          <div className="ia-pane-head">
+            <h2>
+              {drawer === 'inspector' &&
+                `Decision inspector · ${inspected ? (nodes[inspected.id]?.label ?? inspected.name) : ''}`}
+              {drawer === 'needs' && 'Clinical requirements & presets'}
+              {drawer === 'phone' && 'Dispatcher phone-verified commitment'}
+              {drawer === 'family' && `Family restricted links (${totalLinks} active)`}
+              {drawer === 'audit' &&
+                `Audit timeline (${auditCount}) & claims (${activeClaimsCount} active / ${totalClaimsCount})`}
+            </h2>
+            <button type="button" className="ia-btn-sm" onClick={() => setDrawer('none')}>
+              Close
+            </button>
+          </div>
+
+          {drawer === 'inspector' && inspected && (
+            <div className="ia-drawer-body">
+              <p style={{ fontSize: 13 }}>
+                Route:{' '}
+                <strong>
+                  {inspected.route?.path.map((id) => nodes[id]?.label ?? id).join(' → ') ||
+                    'No open route'}
+                </strong>{' '}
+                · ETA <strong>{eta(inspected)}</strong> · Through{' '}
+                <strong>{time(inspected.through)}</strong>
+              </p>
+              <ul className="ia-reason-list">
+                {inspected.reasons.map((r, i) => (
+                  <li key={i}>{humanizeText(r)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {drawer === 'needs' && (
+            <div className="ia-drawer-body">
+              <GroupedNeedsEditor v={v} send={send} onDone={() => setDrawer('none')} />
+            </div>
+          )}
+
+          {drawer === 'phone' && (
+            <div className="ia-drawer-body">
+              <p className="ia-muted">
+                Use when a hospital has no live feed or is silent. Recorded explicitly as{' '}
+                <strong>Phone-verified</strong> — never displayed as Desk-accepted.
+              </p>
+              <div className="ia-form-row">
+                <label>
+                  Facility
+                  <select
+                    value={phoneFacility}
+                    onChange={(e) => setPhoneFacility(e.target.value)}
+                  >
+                    {(v.facilities ?? []).map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {nodes[f.id]?.label ?? f.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Contact role
+                  <input
+                    value={phoneRole}
+                    onChange={(e) => setPhoneRole(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Minutes from now (sim)
+                  <input
+                    type="number"
+                    min={1}
+                    max={120}
+                    value={phoneMinutes}
+                    onChange={(e) =>
+                      setPhoneMinutes(Math.max(1, Math.min(120, Number(e.target.value) || 1)))
+                    }
+                    style={{ width: 96 }}
+                  />
+                </label>
+                <div style={{ display: 'inline-flex', gap: 4 }}>
+                  <button
+                    type="button"
+                    className="ia-btn-sm"
+                    onClick={() => setPhoneMinutes(10)}
+                  >
+                    +10m
+                  </button>
+                  <button
+                    type="button"
+                    className="ia-btn-sm"
+                    onClick={() => setPhoneMinutes(15)}
+                  >
+                    +15m
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  className="ia-btn-primary"
+                  disabled={isClosed(v)}
+                  onClick={() => {
+                    send({
+                      type: 'phoneConfirm',
+                      facility: phoneFacility,
+                      contactRole: phoneRole,
+                      until: v.now + phoneMinutes * MIN,
+                    })
+                    setDrawer('none')
+                  }}
+                >
+                  Record phone confirmation ({time(v.now + phoneMinutes * MIN)})
+                </button>
+              </div>
+            </div>
+          )}
+
+          {drawer === 'family' && (
+            <div className="ia-drawer-body">
+              <p className="ia-muted">
+                Expiring, revocable read-only link. Shares only the approved destination,
+                estimated arrival band, and 4-step transfer progress. Exact coordinates,
+                clinical requirements, and internal notes are excluded.
+              </p>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <span className="ia-chip ia-chip-neutral">
+                  Active links on server: {totalLinks}
+                </span>
+                <span className="ia-muted" style={{ fontSize: 12 }}>
+                  Use the Family controls in the top bar to create or revoke links.
+                </span>
+              </div>
+              {links.length > 0 ? (
+                <ul className="ia-reason-list">
+                  {links.map((l, idx) => (
+                    <li key={idx}>
+                      <a href={l} target="_blank" rel="noreferrer">
+                        Open family view (link #{idx + 1})
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="ia-muted">
+                  No links generated in this browser tab yet.
+                  {totalLinks > 0 ? ' Existing active links can be revoked from the top bar.' : ''}
+                </p>
+              )}
+            </div>
+          )}
+
+          {drawer === 'audit' && (
+            <div className="ia-drawer-body">
+              <AuditTimeline history={v.history} claims={v.claims} now={v.now} />
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}

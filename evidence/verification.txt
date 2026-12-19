@@ -1,0 +1,212 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+added 32 packages in 12s
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> arrival@1.0.0 verify
+> npm run typecheck && npm test && npm run replay && npm run build
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> arrival@1.0.0 typecheck
+> tsc --noEmit
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> arrival@1.0.0 test
+> node --test tests/*.test.ts
+
+✔ API rejects forbidden actors, arbitrary notes, malformed data and cross-site writes (22.59093ms)
+✔ Desk, dispatcher, crew, driver and family see different views of a persisted acceptance (57.722843ms)
+✔ HTTP boundary supports case creation, feed updates, global resets and stale generation rejection (12.065554ms)
+✔ One family link tracks approval, coverage breach, desk rejection, approved diversion and handoff (32.433115ms)
+✔ Desk can report door refusal after a response timeout without seeing stale needs (9.524411ms)
+✔ Research §7 · ten original decisions against the actual routing and matching engine (14.095247ms)
+✔ Coverage differs from receipt, fresh evidence and timeout (2.641351ms)
+✔ Only fresh, supported resources with capacity qualify. Tie order ignores input order (2.6012ms)
+✔ Claims deduplicate by case and apply exactly once per resource (0.287349ms)
+✔ Directed graph, top two paths, traffic, physical closure and transfer origin (1.10957ms)
+✔ Expired case commitment remains visible while a refreshed desk opens a new proposal (0.437581ms)
+✔ Canonical live contract across all five roles with transfer, late reply and consumption (102.673489ms)
+✔ An extension keeps B and updates both holds without creating duplicates (15.329802ms)
+✔ Reply timeout after receipt, arrival and refusal can still reopen the incident (9.306021ms)
+✔ At-door refusal retains identity and moves a second alert from the B entrance (17.355448ms)
+✔ Capacity loss triggers review. Withdrawal releases all resources, movement continues (13.487158ms)
+✔ Changed needs invalidate the previous acceptance. Incompatible equipment never qualifies (12.591338ms)
+✔ Expiry is inclusive at arrival and the next simulated minute expires the claim (11.408843ms)
+✔ Flood closure and alternate closure leave no path when all inbound edges close (8.726675ms)
+✔ No feeds require two independent desk updates. A known zero remains unavailable (5.241554ms)
+✔ cache survives module reload, separates roles, strips sensitive data and ignores stale reads (20.707938ms)
+✔ lost reply after server commit, reload, ordered retry and concurrent drains apply two updates exactly once (15.639721ms)
+✔ version conflict, bad acknowledgements and reset mismatch retain the entire pending chain (9.480489ms)
+✔ no offline acceptance, approval, handoff or unscoped actions (1.559162ms)
+✔ real SQLite and handler replay the same receipt after a lost HTTP reply and reject an old run (49.41852ms)
+✔ 20 simultaneous two-connection races for the last slot and team at B (332.742053ms)
+✔ durable receipt, private link, conflict and reset boundaries survive reopening (6.497267ms)
+✔ a failed final receipt insert rolls back claims, audit rows and case version atomically (5.391535ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 587.333345
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> arrival@1.0.0 replay
+> node scripts/replay.ts
+
+┌─────────┬────┬──────┬─────────────┬────────┬────────┬────────┐
+│ (index) │ at │ dest │ path        │ latest │ margin │ backup │
+├─────────┼────┼──────┼─────────────┼────────┼────────┼────────┤
+│ 0       │ 0  │ 'B'  │ 'K → J → B' │ 13     │ 3      │ 'C'    │
+│ 1       │ 4  │ 'B'  │ 'J → L → B' │ 21     │ -5     │ 'C'    │
+│ 2       │ 4  │ 'C'  │ 'J → C'     │ 18     │ 7      │ null   │
+└─────────┴────┴──────┴─────────────┴────────┴────────┴────────┘
+share → proposal → approve → sent → ack → accept → claim → flood → reconfirm → eta → release → decline → proposal → diversion → approve → sent → accept → claim → travel → arrive → handoff
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> arrival@1.0.0 build
+> next build --webpack
+
+▲ Next.js 16.5.3 (webpack)
+✓ Running next.config.mjs took 20ms
+- Experiments (use with caution):
+  · cpus: 2
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 4.9s
+  Running TypeScript ...
+  Finished TypeScript in 3.0s ...
+  Collecting page data using 2 workers ...
+  Generating static pages using 2 workers (0/3) ...
+✓ Generating static pages using 2 workers (3/3) in 211ms
+  Finalizing page optimization ...
+  Collecting build traces ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+└ ƒ /api
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> arrival@1.0.0 benchmark
+> node scripts/benchmark.ts
+
+┌─────────┬──────────────┬────────┬───────────┬────────────┬─────────┬────────┬───────────────┬────────┬─────┬─────────┬────────────────────┬───────────────────┬─────────────────┬───────────┐
+│ (index) │ variant      │ policy │ completed │ unresolved │ reached │ failed │ percentFailed │ median │ p90 │ changes │ falseConfirmations │ doubleAllocations │ reconfirmations │ p95RankMs │
+├─────────┼──────────────┼────────┼───────────┼────────────┼─────────┼────────┼───────────────┼────────┼─────┼─────────┼────────────────────┼───────────────────┼─────────────────┼───────────┤
+│ 0       │ 'standard'   │ 'P0'   │ 100       │ 0          │ 100     │ 17     │ 17            │ 18     │ 22  │ 137     │ 4                  │ 0                 │ 0               │ 0.0893    │
+│ 1       │ 'standard'   │ 'P1'   │ 100       │ 0          │ 100     │ 17     │ 17            │ 18     │ 22  │ 92      │ 4                  │ 0                 │ 0               │ 0.0995    │
+│ 2       │ 'standard'   │ 'P2'   │ 90        │ 10         │ 90      │ 15     │ 16.67         │ 18     │ 22  │ 35      │ 2                  │ 0                 │ 0               │ 0.2806    │
+│ 3       │ 'standard'   │ 'P3'   │ 79        │ 21         │ 80      │ 13     │ 16.25         │ 18     │ 21  │ 37      │ 3                  │ 0                 │ 10              │ 0.1209    │
+│ 4       │ 'unreliable' │ 'P0'   │ 87        │ 13         │ 100     │ 27     │ 27            │ 17     │ 22  │ 140     │ 15                 │ 0                 │ 0               │ 0.0219    │
+│ 5       │ 'unreliable' │ 'P1'   │ 87        │ 13         │ 100     │ 27     │ 27            │ 17     │ 22  │ 95      │ 15                 │ 0                 │ 0               │ 0.0207    │
+│ 6       │ 'unreliable' │ 'P2'   │ 79        │ 21         │ 90      │ 25     │ 27.78         │ 18     │ 22  │ 38      │ 13                 │ 0                 │ 0               │ 0.191     │
+│ 7       │ 'unreliable' │ 'P3'   │ 68        │ 32         │ 80      │ 22     │ 27.5          │ 17     │ 21  │ 37      │ 16                 │ 0                 │ 10              │ 0.0298    │
+│ 8       │ 'short'      │ 'P0'   │ 100       │ 0          │ 100     │ 17     │ 17            │ 18     │ 22  │ 137     │ 4                  │ 0                 │ 0               │ 0.0256    │
+│ 9       │ 'short'      │ 'P1'   │ 100       │ 0          │ 100     │ 17     │ 17            │ 18     │ 22  │ 92      │ 4                  │ 0                 │ 0               │ 0.0298    │
+│ 10      │ 'short'      │ 'P2'   │ 90        │ 10         │ 90      │ 15     │ 16.67         │ 18     │ 22  │ 35      │ 2                  │ 0                 │ 0               │ 0.1988    │
+│ 11      │ 'short'      │ 'P3'   │ 80        │ 20         │ 80      │ 0      │ 0             │ 17     │ 19  │ 0       │ 0                  │ 0                 │ 0               │ 0.0975    │
+│ 12      │ 'long'       │ 'P0'   │ 100       │ 0          │ 100     │ 17     │ 17            │ 18     │ 22  │ 137     │ 7                  │ 0                 │ 0               │ 0.0427    │
+│ 13      │ 'long'       │ 'P1'   │ 100       │ 0          │ 100     │ 17     │ 17            │ 18     │ 22  │ 92      │ 7                  │ 0                 │ 0               │ 0.058     │
+│ 14      │ 'long'       │ 'P2'   │ 90        │ 10         │ 90      │ 15     │ 16.67         │ 18     │ 22  │ 35      │ 5                  │ 0                 │ 0               │ 0.2106    │
+│ 15      │ 'long'       │ 'P3'   │ 90        │ 10         │ 90      │ 15     │ 16.67         │ 18     │ 22  │ 35      │ 5                  │ 0                 │ 0               │ 0.0648    │
+└─────────┴──────────────┴────────┴───────────┴────────────┴─────────┴────────┴───────────────┴────────┴─────┴─────────┴────────────────────┴───────────────────┴─────────────────┴───────────┘
+{
+  offline: { events: 100, attempts: 113, pending: 0, lost: 0 },
+  slower: [],
+  faster: [
+    { id: 'closure-0', p2: 28, p3: 18, delta: -10 },
+    { id: 'closure-3', p2: 21, p3: 20, delta: -1 },
+    { id: 'closure-4', p2: 30, p3: 19, delta: -11 },
+    { id: 'closure-5', p2: 21, p3: 17, delta: -4 },
+    { id: 'closure-7', p2: 21, p3: 19, delta: -2 }
+  ],
+  lost: [
+    { id: 'peak-0', p2: 19, p3: null, delta: null },
+    { id: 'peak-1', p2: 22, p3: null, delta: null },
+    { id: 'peak-2', p2: 20, p3: null, delta: null },
+    { id: 'peak-3', p2: 21, p3: null, delta: null },
+    { id: 'peak-4', p2: 20, p3: null, delta: null },
+    { id: 'peak-5', p2: 22, p3: null, delta: null },
+    { id: 'peak-6', p2: 22, p3: null, delta: null },
+    { id: 'peak-7', p2: 20, p3: null, delta: null },
+    { id: 'peak-8', p2: 22, p3: null, delta: null },
+    { id: 'peak-9', p2: 20, p3: null, delta: null },
+    { id: 'closure-8', p2: 29, p3: null, delta: null }
+  ],
+  gained: []
+}
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> arrival@1.0.0 e2e
+> node scripts/browser.mjs
+
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:37311
+- Network:       http://127.0.0.1:37311
+✓ Ready in 136ms
+✓ Running next.config.mjs took 18ms
+OK Approve B
+OK Acknowledge
+OK Accept through 17:16
+OK Flood at 17:04
+OK Decline
+OK Approve C
+OK Accept through 17:25
+OK Create family link
+OK Revoke links
+OK Arrive
+OK Handoff
+Offline checkpoint survived reload, delivered once, handoff complete
+Browser replay passed. Link revoked, no page errors or horizontal overflow.
+(node:21) ExperimentalWarning: stripTypeScriptTypes is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+Chromium passed offline shell, route, pending count, automatic reconnect and replay to HTTP fixture
+Second browser pass
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> arrival@1.0.0 e2e
+> node scripts/browser.mjs
+
+▲ Next.js 16.5.3
+- Local:         http://127.0.0.1:36765
+- Network:       http://127.0.0.1:36765
+✓ Ready in 179ms
+✓ Running next.config.mjs took 29ms
+OK Approve B
+OK Acknowledge
+OK Accept through 17:16
+OK Flood at 17:04
+OK Decline
+OK Approve C
+OK Accept through 17:25
+OK Create family link
+OK Revoke links
+OK Arrive
+OK Handoff
+Offline checkpoint survived reload, delivered once, handoff complete
+Browser replay passed. Link revoked, no page errors or horizontal overflow.
+Dev smoke
+▲ Next.js 16.5.3 (webpack)
+- Local:         http://127.0.0.1:33979
+- Network:       http://127.0.0.1:33979
+✓ Ready in 449ms
+✓ Running next.config.mjs took 32ms
+- Experiments (use with caution):
+  · cpus: 2
+
+✓ Generated AGENTS.md for AI agents. Set `agentRules: false` in next.config to disable.
+✓ Generated upgrade instructions in AGENTS.md. Set `experimental.agentUpgrade: false` in next.config to disable.
+○ Compiling /page ...
+ GET / 200 in 481ms (next.js: 265ms, application-code: 216ms)
+ GET /api?role=dispatch 200 in 132ms (next.js: 101ms, application-code: 31ms)
+Dev smoke passed
+

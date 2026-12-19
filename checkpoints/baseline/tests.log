@@ -1,0 +1,40 @@
+
+> arrival@1.0.0 test
+> node --test tests/*.test.ts
+
+✔ API rejects forbidden actors, arbitrary notes, malformed data and cross-site writes (1343.40864ms)
+✔ Desk, dispatcher, crew, driver and family see different views of a persisted acceptance (2485.528041ms)
+✔ HTTP boundary supports case creation, feed updates, global resets and stale generation rejection (480.192331ms)
+✔ One family link tracks approval, coverage breach, desk rejection, approved diversion and handoff (860.990417ms)
+✔ Desk can report door refusal after a response timeout without seeing stale needs (512.250755ms)
+✔ Research §7 · ten original decisions against the actual routing and matching engine (949.0421ms)
+✔ Coverage differs from receipt, fresh evidence and timeout (26.737417ms)
+✔ Only fresh, supported resources with capacity qualify. Tie order ignores input order (34.298158ms)
+✔ Claims deduplicate by case and apply exactly once per resource (0.300553ms)
+✔ Directed graph, top two paths, traffic, physical closure and transfer origin (19.792506ms)
+✔ Expired case commitment remains visible while a refreshed desk opens a new proposal (35.122429ms)
+✔ Canonical live contract across all five roles with transfer, late reply and consumption (3833.48951ms)
+✔ An extension keeps B and updates both holds without creating duplicates (386.344587ms)
+✔ Reply timeout after receipt, arrival and refusal can still reopen the incident (165.880074ms)
+✔ At-door refusal retains identity and moves a second alert from the B entrance (98.026902ms)
+✔ Capacity loss triggers review. Withdrawal releases all resources, movement continues (141.665245ms)
+✔ Changed needs invalidate the previous acceptance. Incompatible equipment never qualifies (112.371731ms)
+✔ Expiry is inclusive at arrival and the next simulated minute expires the claim (174.794081ms)
+✔ Flood closure and alternate closure leave no path when all inbound edges close (160.682729ms)
+✔ No feeds require two independent desk updates. A known zero remains unavailable (86.155882ms)
+✔ cache survives module reload, separates roles, strips sensitive data and ignores stale reads (896.492355ms)
+✔ lost reply after server commit, reload, ordered retry and concurrent drains apply two updates exactly once (105.44764ms)
+✔ version conflict, bad acknowledgements and reset mismatch retain the entire pending chain (68.583339ms)
+✔ no offline acceptance, approval, handoff or unscoped actions (33.634122ms)
+✔ real SQLite and handler replay the same receipt after a lost HTTP reply and reject an old run (1292.043794ms)
+✔ 20 simultaneous two-connection races for the last slot and team at B (6965.077535ms)
+✔ durable receipt, private link, conflict and reset boundaries survive reopening (13.354866ms)
+✔ a failed final receipt insert rolls back claims, audit rows and case version atomically (8.752283ms)
+ℹ tests 28
+ℹ suites 0
+ℹ pass 28
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 14374.456475

@@ -1,0 +1,117 @@
+<PARSED TEXT FOR PAGE: 1 / 2>
+      PROBLEM STATEMENT · PS-01 · HEALTHCARE & SMART MOBILITY · MUMBAI
+
+
+      Golden-Hour Ambulance Routing & Hospital
+      Pre-Alert
+      Mumbai Edition: Identifying the hospital that is ready, not merely the nearest.
+
+
+
+
+ BACKGROUND
+ In a medical emergency in Mumbai, the first hospital an ambulance reaches is frequently selected on the basis of
+ proximity rather than readiness. An ambulance may arrive at a facility without an available ICU bed, an on-duty
+ cardiologist, neurosurgeon or trauma team, or essential resources such as blood or ventilators, necessitating a further
+ transfer. Each redirection adds delay that a stroke, cardiac arrest, major trauma or obstetric emergency can ill afford. The
+ underlying gap is not a shortage of hospitals in the city, but the absence of real-time information on which facility can treat
+ the patient at that moment, and of any mechanism for the receiving team to prepare before the ambulance arrives.
+ Mumbai presents additional challenges. Travel times are highly variable: peak-hour congestion on the Western and
+ Eastern Express Highways, LBS Marg, JVLR and the Sion–Panvel corridor can extend a ten-minute journey to forty
+ minutes or more. Monsoon waterlogging can close low-lying areas such as Hindmata and parts of Kurla without prior
+ notice. Specialist and ICU capacity is concentrated in south and central Mumbai, leaving many suburban and
+ eastern-suburb patients at a considerable distance from such care, and the Thane–Navi Mumbai belt adds further
+ separation. Ambulance services are operated by several agencies, including the government 108 service, private
+ operators, BMC and private hospitals, with Mumbai Police responsible for traffic management. None of these bodies
+ currently shares a live view of hospital readiness.
+
+ STAKEHOLDERS
+ Ambulance crews receive a recommended destination and route within seconds. Emergency dispatch (108 and
+ private operators) assigns an appropriate hospital at the time of the call. Receiving hospitals, including BMC and private
+ facilities, obtain advance information on the incoming patient, the clinical condition and the estimated time of arrival,
+ enabling the emergency, ICU and specialist teams to prepare. Patients' families receive clear updates on the patient's
+ destination and expected time of arrival.
+
+ KEY QUESTIONS TO EXPLORE
+ Teams are encouraged to develop their own approach. The following questions are offered as a starting point rather than
+ a prescriptive checklist:
+  • How can the system identify which hospital is able to treat this patient at present, rather than merely the nearest?
+  • What sources of live readiness data are realistically available in Mumbai, and how should the system respond when a
+    hospital has no live feed?
+  • How should route selection and arrival-time estimates account for peak-hour traffic, monsoon flooding and time of
+    day?
+  • What information should the receiving hospital receive before the ambulance arrives, and at what frequency should it
+    be updated?
+  • How should the system respond when a hospital has no capacity on arrival, and how can a further transfer be
+    arranged with minimal delay?
+  • How can patient privacy be protected while still providing clinicians with the information they require?
+
+
+
+
+Singularity 2.0 · Problem Statement PS-01 · Golden-Hour Ambulance Routing (Mumbai)                                         Page 1
+<PARSED TEXT FOR PAGE: 2 / 2>
+ ROUND SUBMISSION
+ Format: teams submit a PowerPoint (.pptx) presentation describing their proposed solution. A working prototype is not
+ compulsory in this round; teams may develop one should they wish to do so.
+ Template: an official PowerPoint template will be provided, and all submissions must be prepared using it.
+ Suggested deck structure (optional): problem and Mumbai context; target users and their pain points; proposed
+ solution and how hospital matching works; system architecture and data flow; how live readiness data is obtained, with a
+ fallback where it is not; routing and pre-alert workflow; feasibility, privacy and safety; and impact and SDG alignment.
+
+ DATA SOURCES
+ Public and simulated sources are acceptable, provided teams clearly state which data is real and which is simulated.
+ Suggested starting points include the BMC / MCGM open-data portal (hospital and ward information), OpenStreetMap
+ (roads and hospital locations), an open routing engine such as OSRM or GraphHopper, and a simulated bed and
+ specialist feed built to a documented schema.
+
+ DESIGN CONSTRAINTS
+  • Privacy: patient data is sensitive. Only information required by the receiving team should be shared, in accordance
+    with India's Digital Personal Data Protection Act, 2023.
+  • Reliability: the system should degrade gracefully during network interruptions, as ambulances frequently lose
+    connectivity in tunnels and underpasses.
+  • Safety: recommendations constitute decision support for trained crews and dispatchers. The system must not delay
+    an ambulance or override clinical judgement.
+  • Scalability: the design should be extensible to other metropolitan cities without requiring a redesign of the matching
+    logic.
+
+ EVALUATION CRITERIA (30 MARKS)
+ Criterion                                  What judges look for                                                      Marks
+
+                                            Grasp of the Mumbai emergency-response gap and the needs of
+ Problem understanding & relevance                                                                                    5
+                                            crews and hospitals
+
+ Innovation & solution design               Originality, quality of hospital-matching logic, usefulness of features   5
+
+                                            Soundness of architecture, appropriate technology, and a credible
+ Technical implementation                                                                                             5
+                                            build plan
+
+ Feasibility & scalability                  Real-world practicality, data availability, scale, privacy and safety     5
+
+ Impact & SDG alignment                     Potential to reduce emergency delay and improve coordination              5
+
+                                            Clarity and quality of the presentation, clarity of explanation, team
+ Presentation & communication                                                                                         5
+                                            communication
+
+
+
+ SUSTAINABLE DEVELOPMENT GOALS
+ SDG 3 Good health and well-being (primary) · SDG 9 Industry, innovation and infrastructure · SDG 11 Sustainable cities
+ and communities · SDG 17 Partnerships for the goals.
+
+
+   NOTE: This round is based on a common problem statement to ensure a fair shortlisting process. The four
+   designated tracks will apply to the final hackathon, where teams may develop any innovative solution within their
+   chosen category.
+
+
+
+                                    BUILD FOR THE MOMENT THAT MATTERS.
+
+
+
+
+Singularity 2.0 · Problem Statement PS-01 · Golden-Hour Ambulance Routing (Mumbai)                                            Page 2

@@ -1,0 +1,94 @@
+{
+  "base": "http://127.0.0.1:52716/",
+  "externalRequests": [],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "overflowChecks": [
+    {
+      "label": "home",
+      "width": 1920,
+      "height": 1080,
+      "overflow": 0
+    },
+    {
+      "label": "home",
+      "width": 390,
+      "height": 844,
+      "overflow": 0
+    },
+    {
+      "label": "dispatch",
+      "width": 1280,
+      "height": 650,
+      "overflow": 0
+    },
+    {
+      "label": "dispatch",
+      "width": 1440,
+      "height": 900,
+      "overflow": 0
+    },
+    {
+      "label": "dispatch",
+      "width": 1920,
+      "height": 1080,
+      "overflow": 0
+    },
+    {
+      "label": "driver",
+      "width": 390,
+      "height": 844,
+      "overflow": 0
+    },
+    {
+      "label": "crew",
+      "width": 768,
+      "height": 1024,
+      "overflow": 0
+    }
+  ],
+  "foldChecks": [
+    {
+      "label": "dispatch-1366",
+      "bottom": 744,
+      "vh": 768
+    },
+    {
+      "label": "dispatch-1280x650",
+      "bottom": 652,
+      "vh": 650
+    }
+  ],
+  "adversarial": [
+    "DemoDirector synced to live v5 breach state (not stuck at 1/6)",
+    "Family under_review renders amber badge without fake frozen state"
+  ],
+  "screenshots": [
+    "home-01-descend-1366.png",
+    "home-02-match-1366.png",
+    "home-03-adapt-1366.png",
+    "home-04-arrive-1366.png",
+    "home-05-seats-1366.png",
+    "home-1920-hero.png",
+    "home-390-mobile.png",
+    "dispatch-1366-start.png",
+    "dispatch-1280-start.png",
+    "dispatch-1440-start.png",
+    "dispatch-1920-start.png",
+    "desk-1366-idle.png",
+    "dispatch-1366-covered.png",
+    "desk-1366-accepted.png",
+    "dispatch-1366-breach.png",
+    "simulation-1366-breach.png",
+    "dispatch-1366-split-director.png",
+    "family-390-under-review.png",
+    "dispatch-1366-audit.png",
+    "dispatch-1366-claims.png",
+    "dispatch-1366-recovered.png",
+    "driver-390-sim.png",
+    "driver-390-gps-inside.png",
+    "driver-390-gps-outside.png",
+    "crew-768-status-accepted.png",
+    "crew-768-needs.png"
+  ]
+}

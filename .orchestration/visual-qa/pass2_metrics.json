@@ -1,0 +1,2257 @@
+{
+  "port": 3199,
+  "dbPath": "C:\\Users\\Intel\\AppData\\Local\\Temp\\aw-vis-p2-q8kTiy\\aw_visual_p2.sqlite",
+  "captures": [
+    {
+      "name": "p2-command-1920x1080-initial",
+      "viewport": "1920x1080",
+      "fullPage": false,
+      "innerWidth": 1920,
+      "innerHeight": 1080,
+      "scrollWidth": 1920,
+      "scrollHeight": 1080,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 10,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": {
+        "text": "Command centre",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": 340,
+      "mapWidth": 961,
+      "rawCodes": [],
+      "smallTouchTargetCount": 46,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 128,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 99,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 146,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 74,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (0)",
+          "w": 146,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Approve & Pre-Alert (B)",
+          "w": 166,
+          "h": 33
+        },
+        {
+          "tag": "a",
+          "text": "Open Desk B",
+          "w": 102,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 0,
+      "scrollContainers": []
+    },
+    {
+      "name": "p2-command-1440x900-initial",
+      "viewport": "1440x900",
+      "fullPage": false,
+      "innerWidth": 1440,
+      "innerHeight": 900,
+      "scrollWidth": 1440,
+      "scrollHeight": 1038,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 10,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": {
+        "text": "Command centre",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": 340,
+      "mapWidth": 674,
+      "rawCodes": [],
+      "smallTouchTargetCount": 46,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 128,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 99,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 146,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 74,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (0)",
+          "w": 146,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Approve & Pre-Alert (B)",
+          "w": 166,
+          "h": 33
+        },
+        {
+          "tag": "a",
+          "text": "Open Desk B",
+          "w": 102,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 900,
+          "scrollH": 1038
+        }
+      ]
+    },
+    {
+      "name": "p2-command-1366x768-initial",
+      "viewport": "1366x768",
+      "fullPage": false,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 988,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 10,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": {
+        "text": "Command centre",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": 340,
+      "mapWidth": 618,
+      "rawCodes": [],
+      "smallTouchTargetCount": 46,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 120,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 92,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 68,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (0)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Approve & Pre-Alert (B)",
+          "w": 166,
+          "h": 33
+        },
+        {
+          "tag": "a",
+          "text": "Open Desk B",
+          "w": 102,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 988
+        }
+      ]
+    },
+    {
+      "name": "p2-incidents-1366x768",
+      "viewport": "1366x768",
+      "fullPage": true,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": {
+        "text": "Incidents (1)",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [],
+      "smallTouchTargetCount": 13,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 120,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 92,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 68,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (0)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "select",
+          "text": "All statusesActive onlyCompleted / Cance",
+          "w": 172,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Create synthetic case",
+          "w": 150,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 0,
+      "scrollContainers": []
+    },
+    {
+      "name": "p2-network-1366x768",
+      "viewport": "1366x768",
+      "fullPage": true,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 2417,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": {
+        "text": "Hospital network (3)",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [
+        "ventilator"
+      ],
+      "smallTouchTargetCount": 19,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 120,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 92,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 68,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (0)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "select",
+          "text": "All capabilitiesBed / admission slotRece",
+          "w": 237,
+          "h": 33
+        },
+        {
+          "tag": "select",
+          "text": "All freshnessFresh feeds onlyHas stale /",
+          "w": 157,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 2417
+        }
+      ]
+    },
+    {
+      "name": "p2-fleet-1366x768",
+      "viewport": "1366x768",
+      "fullPage": true,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 10,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2877/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1827.png"
+      ],
+      "activeTabStyle": {
+        "text": "Fleet (1)",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": 340,
+      "mapWidth": 1096,
+      "rawCodes": [],
+      "smallTouchTargetCount": 32,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 120,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 92,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 68,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (0)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fit corridor",
+          "w": 82,
+          "h": 32
+        },
+        {
+          "tag": "button",
+          "text": "Focus route",
+          "w": 85,
+          "h": 32
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 0,
+      "scrollContainers": []
+    },
+    {
+      "name": "p2-audit-1366x768",
+      "viewport": "1366x768",
+      "fullPage": true,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 768,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": {
+        "text": "Audit & evidence (0)",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [],
+      "smallTouchTargetCount": 13,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 120,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 92,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 68,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (0)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Export sanitized JSON",
+          "w": 156,
+          "h": 33
+        },
+        {
+          "tag": "select",
+          "text": "All event types",
+          "w": 150,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 0,
+      "scrollContainers": []
+    },
+    {
+      "name": "p2-desk-empty-1366x768",
+      "viewport": "1366x768",
+      "fullPage": false,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 1053,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": null,
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [
+        "ventilator"
+      ],
+      "smallTouchTargetCount": 11,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Desk A",
+          "w": 67,
+          "h": 33
+        },
+        {
+          "tag": "a",
+          "text": "Desk B",
+          "w": 66,
+          "h": 33
+        },
+        {
+          "tag": "a",
+          "text": "Desk C",
+          "w": 66,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Edit readiness",
+          "w": 148,
+          "h": 33
+        },
+        {
+          "tag": "select",
+          "text": "Bed / admission slot (slot)Receiving cli",
+          "w": 311,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Update readiness",
+          "w": 128,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 1053
+        }
+      ]
+    },
+    {
+      "name": "p2-simulation-1366x768",
+      "viewport": "1366x768",
+      "fullPage": true,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 1468,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 6,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": {
+        "text": "Simulation Lab",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": 340,
+      "mapWidth": 527,
+      "rawCodes": [],
+      "smallTouchTargetCount": 57,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Simulation Lab",
+          "w": 106,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Performance & Benchmark Lab",
+          "w": 197,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Flood at 17:04",
+          "w": 110,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Drive one segment",
+          "w": 137,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "+1 min",
+          "w": 68,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "+5 min",
+          "w": 68,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Enable peak",
+          "w": 97,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 2,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 1468
+        },
+        {
+          "tag": "div",
+          "cls": "checks",
+          "clientH": 280,
+          "scrollH": 499
+        }
+      ]
+    },
+    {
+      "name": "p2-performance-1366x768",
+      "viewport": "1366x768",
+      "fullPage": true,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 1225,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": {
+        "text": "Performance & Benchmark Lab",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [],
+      "smallTouchTargetCount": 10,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Simulation Lab",
+          "w": 106,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Performance & Benchmark Lab",
+          "w": 197,
+          "h": 30
+        },
+        {
+          "tag": "select",
+          "text": "standardunreliable (34% hidden loss)shor",
+          "w": 207,
+          "h": 33
+        },
+        {
+          "tag": "select",
+          "text": "allroutinenearest readystalefeed losspea",
+          "w": 120,
+          "h": 33
+        },
+        {
+          "tag": "select",
+          "text": "routine-0routine-1routine-2routine-3rout",
+          "w": 133,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 1225
+        }
+      ]
+    },
+    {
+      "name": "p2-command-1366x768-accepted",
+      "viewport": "1366x768",
+      "fullPage": false,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 990,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 6,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": {
+        "text": "Command centre",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": 340,
+      "mapWidth": 618,
+      "rawCodes": [],
+      "smallTouchTargetCount": 44,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 120,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 92,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 68,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (6)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "a",
+          "text": "Open Desk B",
+          "w": 102,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Fit corridor",
+          "w": 82,
+          "h": 32
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 990
+        }
+      ]
+    },
+    {
+      "name": "p2-desk-active-1366x768",
+      "viewport": "1366x768",
+      "fullPage": false,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 1593,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": null,
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [
+        "ventilator"
+      ],
+      "smallTouchTargetCount": 17,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Desk A",
+          "w": 67,
+          "h": 33
+        },
+        {
+          "tag": "a",
+          "text": "Desk B",
+          "w": 66,
+          "h": 33
+        },
+        {
+          "tag": "a",
+          "text": "Desk C",
+          "w": 66,
+          "h": 33
+        },
+        {
+          "tag": "input",
+          "text": "",
+          "w": 13,
+          "h": 13
+        },
+        {
+          "tag": "input",
+          "text": "",
+          "w": 13,
+          "h": 13
+        },
+        {
+          "tag": "input",
+          "text": "",
+          "w": 13,
+          "h": 13
+        },
+        {
+          "tag": "button",
+          "text": "Extend commitment to 17:26",
+          "w": 197,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 1593
+        }
+      ]
+    },
+    {
+      "name": "p2-desk-mobile-390x844",
+      "viewport": "390x844",
+      "fullPage": true,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "scrollWidth": 390,
+      "scrollHeight": 2935,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": null,
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [
+        "ventilator"
+      ],
+      "smallTouchTargetCount": 3,
+      "smallTouchTargets": [
+        {
+          "tag": "input",
+          "text": "",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "input",
+          "text": "",
+          "w": 20,
+          "h": 20
+        },
+        {
+          "tag": "input",
+          "text": "",
+          "w": 20,
+          "h": 20
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 844,
+          "scrollH": 2935
+        }
+      ]
+    },
+    {
+      "name": "p2-command-1366x768-breached",
+      "viewport": "1366x768",
+      "fullPage": false,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 1022,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 6,
+      "svgPaths": 25,
+      "leafletMarkers": 17,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": {
+        "text": "Command centre",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": 340,
+      "mapWidth": 618,
+      "rawCodes": [],
+      "smallTouchTargetCount": 47,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 120,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 92,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 68,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (9)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Request reconfirmation",
+          "w": 164,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Switch & Pre-Alert (C)",
+          "w": 154,
+          "h": 33
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 1022
+        }
+      ]
+    },
+    {
+      "name": "p2-command-1366x768-recovered",
+      "viewport": "1366x768",
+      "fullPage": false,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 995,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 6,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": {
+        "text": "Command centre",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": 340,
+      "mapWidth": 618,
+      "rawCodes": [],
+      "smallTouchTargetCount": 44,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 120,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 92,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 68,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (17)",
+          "w": 144,
+          "h": 30
+        },
+        {
+          "tag": "a",
+          "text": "Open Desk C",
+          "w": 102,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Fit corridor",
+          "w": 82,
+          "h": 32
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 995
+        }
+      ]
+    },
+    {
+      "name": "p2-command-1366x768-schematic",
+      "viewport": "1366x768",
+      "fullPage": false,
+      "innerWidth": 1366,
+      "innerHeight": 768,
+      "scrollWidth": 1366,
+      "scrollHeight": 1005,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": {
+        "text": "Command centre",
+        "color": "rgb(255, 255, 255)",
+        "backgroundColor": "rgb(15, 23, 42)"
+      },
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [],
+      "smallTouchTargetCount": 26,
+      "smallTouchTargets": [
+        {
+          "tag": "a",
+          "text": "Command centre",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Receiving desk",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Clinical crew",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Driver",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "a",
+          "text": "Simulation lab",
+          "w": 192,
+          "h": 35
+        },
+        {
+          "tag": "button",
+          "text": "Command centre",
+          "w": 120,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Incidents (1)",
+          "w": 92,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Hospital network (3)",
+          "w": 138,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Fleet (1)",
+          "w": 68,
+          "h": 30
+        },
+        {
+          "tag": "button",
+          "text": "Audit & evidence (17)",
+          "w": 144,
+          "h": 30
+        },
+        {
+          "tag": "a",
+          "text": "Open Desk C",
+          "w": 102,
+          "h": 33
+        },
+        {
+          "tag": "button",
+          "text": "Fit corridor",
+          "w": 82,
+          "h": 32
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 768,
+          "scrollH": 1005
+        }
+      ]
+    },
+    {
+      "name": "p2-family-390x844",
+      "viewport": "390x844",
+      "fullPage": true,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "scrollWidth": 390,
+      "scrollHeight": 844,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": null,
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [],
+      "smallTouchTargetCount": 0,
+      "smallTouchTargets": [],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 0,
+      "scrollContainers": []
+    },
+    {
+      "name": "p2-family-320x568",
+      "viewport": "320x568",
+      "fullPage": true,
+      "innerWidth": 320,
+      "innerHeight": 568,
+      "scrollWidth": 320,
+      "scrollHeight": 568,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": null,
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [],
+      "smallTouchTargetCount": 0,
+      "smallTouchTargets": [],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 0,
+      "scrollContainers": []
+    },
+    {
+      "name": "p2-crew-390x844",
+      "viewport": "390x844",
+      "fullPage": true,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "scrollWidth": 390,
+      "scrollHeight": 1796,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 6,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": null,
+      "mapHeight": 340,
+      "mapWidth": 348,
+      "rawCodes": [],
+      "smallTouchTargetCount": 16,
+      "smallTouchTargets": [
+        {
+          "tag": "div",
+          "text": "11–14m",
+          "w": 72,
+          "h": 20
+        },
+        {
+          "tag": "div",
+          "text": "✕ FLOODED",
+          "w": 72,
+          "h": 20
+        },
+        {
+          "tag": "div",
+          "text": "Kurla",
+          "w": 86,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "LBS Marg",
+          "w": 86,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "ABKC",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "BSion",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "CChembur",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "+AMB",
+          "w": 60,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "BKC",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Mahim",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Sion",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Kurla",
+          "w": 70,
+          "h": 14
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 844,
+          "scrollH": 1796
+        }
+      ]
+    },
+    {
+      "name": "p2-crew-320x568",
+      "viewport": "320x568",
+      "fullPage": true,
+      "innerWidth": 320,
+      "innerHeight": 568,
+      "scrollWidth": 320,
+      "scrollHeight": 2175,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 4,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": null,
+      "mapHeight": 340,
+      "mapWidth": 278,
+      "rawCodes": [],
+      "smallTouchTargetCount": 16,
+      "smallTouchTargets": [
+        {
+          "tag": "div",
+          "text": "11–14m",
+          "w": 72,
+          "h": 20
+        },
+        {
+          "tag": "div",
+          "text": "✕ FLOODED",
+          "w": 72,
+          "h": 20
+        },
+        {
+          "tag": "div",
+          "text": "Kurla",
+          "w": 86,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "LBS Marg",
+          "w": 86,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "ABKC",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "BSion",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "CChembur",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "+AMB",
+          "w": 60,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "BKC",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Mahim",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Sion",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Kurla",
+          "w": 70,
+          "h": 14
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 568,
+          "scrollH": 2175
+        }
+      ]
+    },
+    {
+      "name": "p2-driver-390x844",
+      "viewport": "390x844",
+      "fullPage": true,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "scrollWidth": 390,
+      "scrollHeight": 1915,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 6,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": null,
+      "mapHeight": 473,
+      "mapWidth": 348,
+      "rawCodes": [],
+      "smallTouchTargetCount": 16,
+      "smallTouchTargets": [
+        {
+          "tag": "div",
+          "text": "11–14m",
+          "w": 72,
+          "h": 20
+        },
+        {
+          "tag": "div",
+          "text": "✕ FLOODED",
+          "w": 72,
+          "h": 20
+        },
+        {
+          "tag": "div",
+          "text": "Kurla",
+          "w": 86,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "LBS Marg",
+          "w": 86,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "ABKC",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "BSion",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "CChembur",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "+AMB",
+          "w": 60,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "BKC",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Mahim",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Sion",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Kurla",
+          "w": 70,
+          "h": 14
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 844,
+          "scrollH": 1915
+        }
+      ]
+    },
+    {
+      "name": "p2-driver-320x568",
+      "viewport": "320x568",
+      "fullPage": true,
+      "innerWidth": 320,
+      "innerHeight": 568,
+      "scrollWidth": 320,
+      "scrollHeight": 2109,
+      "overflowPx": 0,
+      "hasLeaflet": true,
+      "hasTiles": 4,
+      "svgPaths": 25,
+      "leafletMarkers": 16,
+      "tileSampleUrls": [
+        "https://tile.openstreetmap.org/12/2876/1826.png",
+        "https://tile.openstreetmap.org/12/2877/1826.png"
+      ],
+      "activeTabStyle": null,
+      "mapHeight": 420,
+      "mapWidth": 278,
+      "rawCodes": [],
+      "smallTouchTargetCount": 16,
+      "smallTouchTargets": [
+        {
+          "tag": "div",
+          "text": "11–14m",
+          "w": 72,
+          "h": 20
+        },
+        {
+          "tag": "div",
+          "text": "✕ FLOODED",
+          "w": 72,
+          "h": 20
+        },
+        {
+          "tag": "div",
+          "text": "Kurla",
+          "w": 86,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "LBS Marg",
+          "w": 86,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "ABKC",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "BSion",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "CChembur",
+          "w": 94,
+          "h": 28
+        },
+        {
+          "tag": "div",
+          "text": "+AMB",
+          "w": 60,
+          "h": 22
+        },
+        {
+          "tag": "div",
+          "text": "BKC",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Mahim",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Sion",
+          "w": 70,
+          "h": 14
+        },
+        {
+          "tag": "div",
+          "text": "Kurla",
+          "w": 70,
+          "h": 14
+        }
+      ],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 568,
+          "scrollH": 2109
+        }
+      ]
+    },
+    {
+      "name": "p2-driver-offline-390x844",
+      "viewport": "390x844",
+      "fullPage": true,
+      "innerWidth": 390,
+      "innerHeight": 844,
+      "scrollWidth": 390,
+      "scrollHeight": 2183,
+      "overflowPx": 0,
+      "hasLeaflet": false,
+      "hasTiles": 0,
+      "svgPaths": 0,
+      "leafletMarkers": 0,
+      "tileSampleUrls": [],
+      "activeTabStyle": null,
+      "mapHeight": null,
+      "mapWidth": null,
+      "rawCodes": [],
+      "smallTouchTargetCount": 0,
+      "smallTouchTargets": [],
+      "clippedCount": 0,
+      "clippedElements": [],
+      "clippedTables": [],
+      "scrollContainerCount": 1,
+      "scrollContainers": [
+        {
+          "tag": "html",
+          "cls": "",
+          "clientH": 844,
+          "scrollH": 2183
+        }
+      ]
+    }
+  ],
+  "consoleErrors": [
+    {
+      "url": "http://127.0.0.1:3199/?role=desk&facility=C",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "url": "http://127.0.0.1:3199/?role=driver",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "url": "http://127.0.0.1:3199/?role=driver",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "url": "http://127.0.0.1:3199/?role=driver",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "url": "http://127.0.0.1:3199/?role=crew",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "url": "http://127.0.0.1:3199/?role=desk&facility=B",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "url": "http://127.0.0.1:3199/?role=simulation",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "url": "http://127.0.0.1:3199/?role=desk&facility=A",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "url": "http://127.0.0.1:3199/?role=driver",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    },
+    {
+      "url": "http://127.0.0.1:3199/?role=driver",
+      "text": "Failed to load resource: net::ERR_INTERNET_DISCONNECTED"
+    }
+  ],
+  "pageErrors": [],
+  "failedRequests": []
+}
