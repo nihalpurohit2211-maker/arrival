@@ -9,6 +9,7 @@ import { time, type Send } from './shared'
 import { RouteMap } from './RouteMap'
 import { WindowBar } from './WindowBar'
 import { RESOURCE_GROUPS, RESOURCE_META, resourceShort } from './resources'
+import { humanizeHandoffReason } from './AuditTimeline'
 
 type WorkspaceProps = {
   v: View
@@ -37,6 +38,26 @@ const PRESET_ORDER: PresetId[] = [
 
 function isClosed(v: View) {
   return v.journey === 'cancelled' || v.journey === 'handoff'
+}
+
+// Human labels for raw journey tokens displayed in the crew UI.
+const JOURNEY_LABELS: Record<View['journey'], string> = {
+  open: 'Coordinating',
+  enroute: 'En route',
+  arrived: 'Arrived',
+  handoff: 'Handed over',
+  cancelled: 'Cancelled',
+}
+
+// Human place label (e.g. "C · Chembur"); never expose raw single-letter node IDs.
+function placeLabel(id: string | null | undefined): string {
+  if (!id) return '—'
+  return nodes[id]?.label ?? id
+}
+
+// Short place name for route prose (e.g. "Chembur" instead of "C · Chembur").
+function placeName(id: string): string {
+  return placeLabel(id).replace(/^[A-D] · /, '')
 }
 
 // Deduplicated outgoing checkpoints from current node, excluding 'D' when D is absent from scenario.
@@ -203,8 +224,8 @@ export function DriverWorkspace({ v, send, offline, pending }: WorkspaceProps) {
       {showChangeBanner && (
         <div className="ia-driver-banner" role="status">
           <span>
-            Approved route to <strong>{nodes[v.destination!]?.label ?? v.destination}</strong>{' '}
-            ({v.route?.path.join(' → ') || 'See map'})
+            Approved route to <strong>{placeLabel(v.destination)}</strong>{' '}
+            ({v.route?.path.map(placeName).join(' → ') || 'See map'})
           </span>
           <button
             type="button"
@@ -306,26 +327,26 @@ export function DriverWorkspace({ v, send, offline, pending }: WorkspaceProps) {
                 <button
                   key={n}
                   type="button"
-                  className={'ia-btn-sm' + (isPrimary ? ' ia-btn-primary' : '')}
+                  className={isPrimary ? 'ia-btn-primary' : 'ia-btn-secondary'}
                   disabled={v.journey === 'arrived' || isClosed(v)}
-                  title={isPrimary ? `Next checkpoint on approved route (${nodes[n]?.label ?? n})` : nodes[n]?.label ?? n}
+                  title={isPrimary ? `Next checkpoint on approved route (${placeLabel(n)})` : placeLabel(n)}
                   onClick={() => {
                     setManualReported(true)
                     send({ type: 'position', position: n })
                   }}
                 >
-                  Report at {n}
+                  Report at {placeLabel(n)}
                 </button>
               )
             })}
             {v.journey === 'enroute' && v.destination && (
               <button
                 type="button"
-                className="ia-btn-secondary ia-btn-sm"
+                className="ia-btn-secondary"
                 onClick={() => {
                   if (v.position !== v.destination) {
                     setEarlyArriveNote(
-                      `Vehicle last reported at ${nodes[v.position ?? '']?.label ?? v.position}, not yet at ${nodes[v.destination!]?.label ?? v.destination}. Confirm door location with clinical crew.`,
+                      `Vehicle last reported at ${v.position ? placeName(v.position) : 'last checkpoint'}, not yet at ${placeName(v.destination!)}. Confirm door location with clinical crew.`,
                     )
                   }
                   send({ type: 'arrive' })
@@ -508,11 +529,11 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
           <div className="ia-crew-trio">
             <div className="ia-card">
               <small className="ia-muted">Journey</small>
-              <strong>{v.journey}</strong>
+              <strong>{JOURNEY_LABELS[v.journey] ?? v.journey}</strong>
             </div>
             <div className="ia-card">
               <small className="ia-muted">Position</small>
-              <strong>{nodes[v.position ?? '']?.label ?? '—'}</strong>
+              <strong>{placeLabel(v.position)}</strong>
             </div>
             <div className="ia-card">
               <small className="ia-muted">Network</small>
@@ -642,7 +663,7 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
             {dirty && (
               <button
                 type="button"
-                className="ia-btn-sm"
+                className="ia-btn-secondary"
                 onClick={() => {
                   setDirty(false)
                   setNeeds(v.needs ?? ['slot', 'team'])
@@ -669,11 +690,11 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
               <button
                 key={n}
                 type="button"
-                className={'ia-btn-sm' + (n === onRouteNext ? ' ia-btn-primary' : '')}
+                className={n === onRouteNext ? 'ia-btn-primary' : 'ia-btn-secondary'}
                 disabled={v.journey === 'arrived' || isClosed(v)}
                 onClick={() => send({ type: 'position', position: n })}
               >
-                Report at {n}
+                Report at {placeLabel(n)}
               </button>
             ))}
             <button
@@ -722,7 +743,8 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
 
           {v.handoffException && (
             <div className="ia-banner-warn">
-              <strong>Audited exception recorded:</strong> {v.handoffException.reason} at{' '}
+              <strong>Audited exception recorded:</strong>{' '}
+              {humanizeHandoffReason(v.handoffException.reason)} at{' '}
               {time(v.handoffException.at)} IST
               {v.handoffException.reviewRequired && ' · Dispatch review required'}
             </div>

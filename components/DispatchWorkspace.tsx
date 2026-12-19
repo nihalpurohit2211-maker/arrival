@@ -12,7 +12,7 @@ import {
   type Resource,
 } from '../src/domain.ts'
 import { nodes } from '../src/roads.ts'
-import { eta, roleUrl, time, type Send } from './shared'
+import { eta, replyTime, roleUrl, time, type Send } from './shared'
 import { RouteMap } from './RouteMap'
 import { coverageBadge, WindowBar } from './WindowBar'
 import {
@@ -20,6 +20,7 @@ import {
   RESOURCE_META,
   formatNeeds,
   resourceLabel,
+  resourceShort,
 } from './resources'
 import { AuditTimeline, humanizeHandoffReason, humanizeText } from './AuditTimeline'
 
@@ -35,6 +36,69 @@ function computeSplitAcceptUntil(splitDesk: View, facility: string): number {
     return splitDesk.eta[1] + pad
   }
   return splitDesk.now + 16 * MIN
+}
+
+// D-21: per-resource readiness chip derived from the real engine assessment
+// reasons on the current decision option (mirrors src/engine.ts `assess`).
+function readinessChip(
+  option: Option | undefined,
+  resource: Resource,
+): { text: string; cls: string; title: string } {
+  const label = resourceShort(resource)
+  const reasons = option?.reasons ?? []
+  const checked = reasons.find((r) => r.startsWith(`${resource} × `))
+  const coverageUnknown = reasons.includes(`${resource} coverage unknown`)
+  const bad = (text: string, cls: string, reason: string) => ({
+    text,
+    cls,
+    title: humanizeText(reason),
+  })
+
+  if (checked) {
+    const free = Number(checked.slice(resource.length + 3).split(' ')[0])
+    const count = Number.isFinite(free) ? ` ×${free}` : ''
+    if (coverageUnknown) {
+      return bad(
+        `◐ ${label}${count} · coverage unknown`,
+        'ia-chip-warn',
+        `${resource} coverage unknown`,
+      )
+    }
+    return {
+      text: Number.isFinite(free) ? `✓ ${label} · ${free} available` : `✓ ${label} available`,
+      cls: 'ia-chip-ok',
+      title: humanizeText(checked),
+    }
+  }
+  if (reasons.includes(`${resource} capability missing`))
+    return bad(`■ ${label} not offered`, 'ia-chip-bad', `${resource} capability missing`)
+  if (reasons.includes(`${resource} not reported`))
+    return bad(`■ ${label} not reported`, 'ia-chip-bad', `${resource} not reported`)
+  if (reasons.includes(`${resource} stale or invalid`))
+    return bad(`◐ ${label} stale`, 'ia-chip-warn', `${resource} stale or invalid`)
+  if (reasons.includes(`${resource} unavailable after reservations`))
+    return bad(
+      `■ ${label} unavailable`,
+      'ia-chip-bad',
+      `${resource} unavailable after reservations`,
+    )
+  if (coverageUnknown)
+    return bad(
+      `◐ ${label} coverage unknown`,
+      'ia-chip-warn',
+      `${resource} coverage unknown`,
+    )
+  if (option?.status === 'unavailable')
+    return bad(`■ ${label} unavailable`, 'ia-chip-bad', option.reasons[0] ?? `${resource} unavailable`)
+  if (option?.status === 'unverified')
+    return bad(`◐ ${label} unverified`, 'ia-chip-warn', option.reasons[0] ?? `${resource} unverified`)
+  if (option?.status === 'qualified')
+    return {
+      text: `✓ ${label} available`,
+      cls: 'ia-chip-ok',
+      title: humanizeText(`${resource} available`),
+    }
+  return { text: `○ ${label} unknown`, cls: 'ia-chip-neutral', title: 'No readiness assessment available' }
 }
 
 function GroupedNeedsEditor({
@@ -455,6 +519,34 @@ export function DispatchWorkspace({
   const splitAcceptUntil = splitDesk ? computeSplitAcceptUntil(splitDesk, splitFacility) : null
   const splitClosed = splitDesk ? isClosed(splitDesk) : false
 
+  // D-21: split Desk context sourced from the real dispatch view state (same
+  // window deadlines WindowBar shows) plus the engine's readiness assessment.
+  const splitOption = d.options.find((o) => o.id === splitFacility)
+  const splitFacilityLabel = nodes[splitFacility]?.label ?? splitFacility
+  const splitRequired = v.needs ?? splitDesk?.needs ?? []
+  const splitAlert = splitDesk?.alert ?? null
+  const splitCommittedThrough =
+    w.deadline ??
+    (splitAlert &&
+    splitAlert.until != null &&
+    ['accepted', 'reconfirm', 'expired', 'completed'].includes(splitAlert.status)
+      ? splitAlert.until
+      : null)
+  const splitReplyBy =
+    w.responseDeadline ??
+    (splitAlert && ['sent', 'received', 'reconfirm', 'timeout'].includes(splitAlert.status)
+      ? splitAlert.replyBy
+      : null)
+  const splitReplyByLabel =
+    splitReplyBy != null
+      ? replyTime(splitReplyBy)
+      : splitAlert?.status === 'accepted'
+        ? 'Committed'
+        : '—'
+  const splitOptionNote = splitOption?.reasons.find(
+    (r) => !splitRequired.some((resource) => r.startsWith(`${resource} `)),
+  )
+
   const gridStyle = split
     ? { gridTemplateColumns: 'minmax(0, 1fr) 310px 260px' }
     : !queueOpen
@@ -848,6 +940,58 @@ export function DispatchWorkspace({
                       : '—'}
                   </strong>
                 </p>
+
+                {/* D-21: commitment deadlines + readiness context from the real view state */}
+                <div
+                  className="ia-desk-hero"
+                  style={{ padding: '7px 10px', gap: '6px 16px' }}
+                  role="group"
+                  aria-label={`Commitment deadlines for Desk ${splitFacility}`}
+                >
+                  <div>
+                    <small>Committed through</small>
+                    <strong style={{ fontSize: 15 }}>
+                      {splitCommittedThrough != null ? time(splitCommittedThrough) : '—'}
+                    </strong>
+                  </div>
+                  <div>
+                    <small>Reply by</small>
+                    <strong style={{ fontSize: 15 }}>{splitReplyByLabel}</strong>
+                  </div>
+                </div>
+
+                <div
+                  role="group"
+                  aria-label={`Required resource readiness at ${splitFacilityLabel}`}
+                  style={{ display: 'flex', flexWrap: 'wrap', gap: 4, alignItems: 'center' }}
+                >
+                  {splitRequired.length > 0 ? (
+                    splitRequired.map((resource) => {
+                      const chip = readinessChip(splitOption, resource)
+                      return (
+                        <span
+                          key={resource}
+                          className={`ia-chip ${chip.cls}`}
+                          style={{ fontSize: 11, whiteSpace: 'normal' }}
+                          title={`${splitFacilityLabel} · ${chip.title}`}
+                        >
+                          {chip.text}
+                        </span>
+                      )
+                    })
+                  ) : (
+                    <span className="ia-muted" style={{ fontSize: 11.5 }}>
+                      No resource requirements set
+                    </span>
+                  )}
+                </div>
+
+                {splitOptionNote && (
+                  <p className="ia-muted" style={{ fontSize: 11.5, lineHeight: 1.3, margin: 0 }}>
+                    {humanizeText(splitOptionNote)}
+                  </p>
+                )}
+
                 <div className="ia-split-actions">
                   <button
                     type="button"
