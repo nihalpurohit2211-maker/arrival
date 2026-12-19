@@ -534,8 +534,8 @@ summary:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-shrink: 0;
-  flex-wrap: nowrap;
+  flex-shrink: 1;
+  flex-wrap: wrap;
 }
 
 .ia-row-actions {
@@ -2758,6 +2758,9 @@ summary:focus-visible {
   .ia-audit-grid,
   .ia-director-compare {
     grid-template-columns: 1fr;
+  }
+  .ia-map-col {
+    min-height: 300px;
   }
   .ia-map-head {
     flex-wrap: wrap;

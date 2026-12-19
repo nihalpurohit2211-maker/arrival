@@ -7,3 +7,6 @@ node_modules/
 *.family-secret
 next-env.d.ts
 .opencode/
+scripts/_crawl.mjs
+scripts/_visual-check.mjs
+artifacts/arrival-release/crawl/

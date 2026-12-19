@@ -330,6 +330,8 @@ export function HomeStory() {
           background: rgba(255, 255, 255, 0.72);
           pointer-events: none;
           will-change: transform, opacity;
+          max-width: 100%;
+          max-height: 100%;
         }
         .aw-hs-overlay {
           position: relative;
