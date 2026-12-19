@@ -72,6 +72,7 @@ function lerp(a: number, b: number, t: number) {
 }
 
 function illustrativeWindow(progress: number): {
+  stage: 'accepted' | 'reconfirm' | 'diverted'
   phaseLabel: string
   now: number
   destination: string
@@ -82,6 +83,7 @@ function illustrativeWindow(progress: number): {
 } {
   if (progress < 0.56) {
     return {
+      stage: 'accepted',
       phaseLabel: 'B accepted · +3 min',
       now: START,
       destination: 'B',
@@ -103,6 +105,7 @@ function illustrativeWindow(progress: number): {
   }
   if (progress < 0.69) {
     return {
+      stage: 'reconfirm',
       phaseLabel: 'Flood closure · −5 min',
       now: START + 4 * MIN,
       destination: 'B',
@@ -123,6 +126,7 @@ function illustrativeWindow(progress: number): {
     }
   }
   return {
+    stage: 'diverted',
     phaseLabel: 'Diverted to C · +7 min',
     now: START + 4 * MIN,
     destination: 'C',
@@ -206,8 +210,16 @@ export function HomeStory() {
 
   const pinsOpacity = clamp01((progress - 0.22) / 0.12)
   const routeDraw = clamp01((progress - 0.28) / 0.14)
-  const showFlood = progress >= 0.56
-  const showC = progress >= 0.69
+  // Visual flags and the B pin label all follow the same stage as the docked WindowBar:
+  // accepted (10–13m) → flood reconfirm (−5m) → desk declines + C proposed.
+  const showFlood = ill.stage !== 'accepted'
+  const showC = ill.stage === 'diverted'
+  const bPinLabel =
+    ill.stage === 'diverted'
+      ? 'B · declined'
+      : ill.stage === 'reconfirm'
+        ? 'B · reconfirm (−5m)'
+        : 'B · Sion · 10–13m'
   const showWindowBar = progress >= 0.45
   const showEndingCard = progress >= 0.84
 
@@ -246,7 +258,7 @@ export function HomeStory() {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 12px;
+          gap: 18px;
         }
         .aw-hs-nav nav {
           display: flex;
@@ -254,6 +266,7 @@ export function HomeStory() {
           gap: 18px;
           flex-wrap: wrap;
           font-size: 13.5px;
+          margin-left: auto;
         }
         .aw-hs-nav-cta {
           padding: 5px 12px;
@@ -261,6 +274,8 @@ export function HomeStory() {
           border: 1px solid var(--forest);
           color: var(--forest);
           font-weight: 650;
+          font-size: 13.5px;
+          white-space: nowrap;
           background: rgba(255, 255, 255, 0.8);
         }
         .aw-hs-nav-cta:hover {
@@ -497,12 +512,15 @@ export function HomeStory() {
           display: flex;
           align-items: flex-end;
         }
-        .aw-hs-fallback-hero img {
+        .aw-hs-fallback-hero > img {
           position: absolute;
           inset: 0;
           width: 100%;
           height: 100%;
           object-fit: cover;
+        }
+        .aw-hs-fallback-map {
+          display: none;
         }
         .aw-hs-fallback-hero-body {
           position: relative;
@@ -514,7 +532,8 @@ export function HomeStory() {
           flex-direction: column;
           gap: 8px;
         }
-        .aw-hs-fallback-hero-body h1 {
+        .aw-hs-fallback-hero-body h1,
+        .aw-hs-fallback-hero-body h2 {
           font-family: Georgia, 'Times New Roman', serif;
           font-size: clamp(24px, 5vw, 34px);
           color: var(--forest);
@@ -538,10 +557,104 @@ export function HomeStory() {
           }
           .aw-hs-nav {
             padding: 10px 14px;
+            gap: 12px;
           }
           .aw-hs-nav nav {
             gap: 10px;
             font-size: 12.5px;
+          }
+          .aw-hs-nav-cta {
+            font-size: 12.5px;
+          }
+        }
+        @media (max-width: 600px) {
+          .aw-hs-nav {
+            flex-wrap: wrap;
+            gap: 8px 12px;
+            padding: 8px 14px;
+          }
+          .aw-hs-nav nav {
+            order: 3;
+            flex: 1 0 100%;
+            margin-left: 0;
+            padding-top: 8px;
+            border-top: 1px solid var(--border);
+            justify-content: space-between;
+            flex-wrap: nowrap;
+            gap: 10px;
+            font-size: 12.5px;
+          }
+          .aw-hs-nav-cta {
+            order: 2;
+            margin-left: auto;
+            padding: 4px 11px;
+            font-size: 12.5px;
+          }
+          .aw-hs-static-fallback {
+            padding: 14px 14px 22px;
+          }
+          .aw-hs-static-fallback .ia-home-container {
+            gap: 14px;
+          }
+          .aw-hs-fallback-hero {
+            display: flex;
+            flex-direction: column;
+            align-items: stretch;
+            min-height: 0;
+            background: #eef0ea;
+          }
+          .aw-hs-fallback-hero > img {
+            display: none;
+          }
+          .aw-hs-fallback-map {
+            display: block;
+            position: relative;
+            height: clamp(150px, 44vw, 190px);
+            overflow: hidden;
+            border-bottom: 1px solid var(--border);
+            background: #eef0ea;
+          }
+          .aw-hs-fallback-map > img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            object-position: center 46%;
+          }
+          .aw-hs-fallback-map svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+          }
+          .aw-hs-fallback-hero-body {
+            background: #fcfcf9;
+            padding: 16px;
+            gap: 8px;
+          }
+          .aw-hs-fallback-hero-body h1,
+          .aw-hs-fallback-hero-body h2 {
+            font-size: 25px;
+            line-height: 1.12;
+          }
+          .aw-hs-fallback-hero-body .aw-hs-actions a {
+            flex: 1 1 auto;
+          }
+        }
+        @media (max-width: 360px) {
+          .aw-hs-nav .ia-home-brand {
+            font-size: 14.5px;
+            gap: 6px;
+          }
+          .aw-hs-nav .ia-home-brand svg {
+            width: 24px;
+            height: 24px;
+          }
+          .aw-hs-nav-cta {
+            padding: 4px 9px;
+            font-size: 12px;
           }
         }
       `}</style>
@@ -559,10 +672,10 @@ export function HomeStory() {
           <a href="#story">How it works</a>
           <a href="#rules">Platform</a>
           <a href="?role=simulation">Simulation</a>
-          <a className="aw-hs-nav-cta" href="#seats">
-            Choose a workspace
-          </a>
         </nav>
+        <a className="aw-hs-nav-cta" href="#seats">
+          Choose a workspace
+        </a>
       </header>
 
       {/* Scroll-driven 4-chapter sticky story (desktop + motion enabled) */}
@@ -792,7 +905,7 @@ export function HomeStory() {
                   <g transform="translate(0 -46)">
                     <rect x="-78" y="-16" width="156" height="32" rx="16" fill="#FFFFFF" stroke={showFlood ? '#E8B5B0' : '#B9D6C9'} strokeWidth="2" />
                     <text y="5" textAnchor="middle" fontSize="13.5" fontWeight="700" fill={showFlood ? '#CF483D' : '#123B3A'}>
-                      {showC ? 'B · declined' : showFlood ? 'B · reconfirm (−5m)' : 'B · Sion · 10–13m'}
+                      {bPinLabel}
                     </text>
                   </g>
                 </g>
@@ -981,6 +1094,126 @@ export function HomeStory() {
               src="/assets/mumbai-aerial-hero.webp"
               alt="Aerial view of Mumbai coastal corridor"
             />
+            <div className="aw-hs-fallback-map" aria-hidden="true">
+              <img src="/assets/mumbai-ivory-map.webp" alt="" />
+              <svg viewBox="0 0 360 176" preserveAspectRatio="xMidYMid meet" focusable="false">
+                {/* Corridor roads */}
+                <path
+                  d="M60 98 L140 98 L220 58 L296 84"
+                  fill="none"
+                  stroke="#94A8A1"
+                  strokeWidth="6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M60 98 L166 62"
+                  fill="none"
+                  stroke="#B8C4BF"
+                  strokeWidth="2.5"
+                  strokeDasharray="4 4"
+                />
+                <path
+                  d="M140 98 L166 62"
+                  fill="none"
+                  stroke="#B8C4BF"
+                  strokeWidth="2.5"
+                  strokeDasharray="4 4"
+                />
+                <path
+                  d="M140 98 L248 134"
+                  fill="none"
+                  stroke="#6B7F94"
+                  strokeWidth="3.5"
+                  strokeDasharray="6 5"
+                  strokeLinecap="round"
+                />
+                {/* Approved green route Kurla → Kurla Jct → B · Sion */}
+                <path
+                  d="M60 98 L140 98 L220 58 L296 84"
+                  fill="none"
+                  stroke="#237B57"
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                {/* Nodes */}
+                <circle cx="220" cy="58" r="6" fill="#FFFFFF" stroke="#263331" strokeWidth="2.5" />
+                <circle cx="60" cy="98" r="8" fill="#FFFFFF" stroke="#263331" strokeWidth="3" />
+                <text
+                  x="60"
+                  y="121"
+                  textAnchor="middle"
+                  fontSize="11"
+                  fontWeight="700"
+                  fill="#263331"
+                  stroke="#F5F5F0"
+                  strokeWidth="3.5"
+                  paintOrder="stroke"
+                >
+                  Kurla
+                </text>
+                <circle cx="140" cy="98" r="8" fill="#FFFFFF" stroke="#263331" strokeWidth="3" />
+                <text
+                  x="140"
+                  y="121"
+                  textAnchor="middle"
+                  fontSize="11"
+                  fontWeight="700"
+                  fill="#263331"
+                  stroke="#F5F5F0"
+                  strokeWidth="3.5"
+                  paintOrder="stroke"
+                >
+                  Kurla Jct
+                </text>
+                {/* A · BKC excluded */}
+                <circle cx="166" cy="62" r="10.5" fill="#FFFFFF" stroke="#CF483D" strokeWidth="3.5" />
+                <text x="166" y="65.8" textAnchor="middle" fontSize="10" fontWeight="700" fill="#263331">
+                  A
+                </text>
+                <rect x="114" y="16" width="104" height="20" rx="10" fill="#FFFFFF" stroke="#E8B5B0" strokeWidth="1.5" />
+                <text x="166" y="30" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#CF483D">
+                  A · BKC · no slot
+                </text>
+                {/* B · Sion qualified */}
+                <circle
+                  cx="296"
+                  cy="84"
+                  r="17.5"
+                  fill="none"
+                  stroke="#237B57"
+                  strokeWidth="2"
+                  strokeDasharray="4 3"
+                  opacity="0.7"
+                />
+                <circle cx="296" cy="84" r="12" fill="#123B3A" stroke="#237B57" strokeWidth="3.5" />
+                <text x="296" y="88" textAnchor="middle" fontSize="11" fontWeight="700" fill="#FFFFFF">
+                  B
+                </text>
+                <rect x="235" y="38" width="118" height="20" rx="10" fill="#FFFFFF" stroke="#B9D6C9" strokeWidth="1.5" />
+                <text x="294" y="52" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#123B3A">
+                  B · Sion · 10–13m
+                </text>
+                {/* C · Chembur backup */}
+                <circle cx="248" cy="134" r="10.5" fill="#FFFFFF" stroke="#6B7F94" strokeWidth="3.5" />
+                <text x="248" y="137.8" textAnchor="middle" fontSize="10" fontWeight="700" fill="#263331">
+                  C
+                </text>
+                <rect x="184" y="150" width="132" height="20" rx="10" fill="#FFFFFF" stroke="#CBD5DC" strokeWidth="1.5" />
+                <text x="250" y="164" textAnchor="middle" fontSize="10.5" fontWeight="700" fill="#405366">
+                  C · Chembur · 14–17m
+                </text>
+                <image
+                  href="/assets/ambulance-iso.png"
+                  x="78"
+                  y="72"
+                  width="42"
+                  height="33"
+                  preserveAspectRatio="xMidYMid meet"
+                />
+              </svg>
+            </div>
             <div className="aw-hs-fallback-hero-body">
               <span className="aw-hs-kicker">01 · DESCEND · SYNTHETIC DEMO</span>
               <h2>The right hospital. Ready when you arrive.</h2>
