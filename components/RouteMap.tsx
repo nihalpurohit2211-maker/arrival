@@ -136,6 +136,8 @@ export function RouteMap({
   const [isDragging, setIsDragging] = useState(false)
   const [hover, setHover] = useState<HoverInfo>(null)
 
+  const [canvasSize, setCanvasSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 })
+
   const canvasRef = useRef<HTMLDivElement | null>(null)
   const dragRef = useRef<{
     pointerId: number
@@ -313,6 +315,37 @@ export function RouteMap({
   const vbX = (MAP_WIDTH - vbW) / 2 + pan.x
   const vbY = (MAP_HEIGHT - vbH) / 2 + pan.y
 
+  // The SVG renders with preserveAspectRatio="slice" so the atlas and route
+  // overlay always cover the canvas with no letterbox bands (N-03). The visible
+  // viewBox is therefore the centered cover crop of the current viewBox.
+  const coverScale =
+    canvasSize.w > 0 && canvasSize.h > 0 ? Math.max(canvasSize.w / vbW, canvasSize.h / vbH) : 0
+  const viewW = coverScale > 0 ? canvasSize.w / coverScale : vbW
+  const viewH = coverScale > 0 ? canvasSize.h / coverScale : vbH
+  const viewX = vbX + (vbW - viewW) / 2
+  const viewY = vbY + (vbH - viewH) / 2
+
+  // Track the rendered canvas box so the HTML tooltip overlay maps viewBox
+  // coordinates exactly onto the slice-cropped SVG.
+  useEffect(() => {
+    const el = canvasRef.current
+    if (!el) return
+    const measure = () => {
+      const w = el.clientWidth
+      const h = el.clientHeight
+      if (w <= 0 || h <= 0) return
+      setCanvasSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }))
+    }
+    measure()
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure)
+      return () => window.removeEventListener('resize', measure)
+    }
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   // Non-passive wheel handler for smooth zoom without scrolling the page
   useEffect(() => {
     const el = canvasRef.current
@@ -354,9 +387,14 @@ export function RouteMap({
     const dxPx = e.clientX - d.startClientX
     const dyPx = e.clientY - d.startClientY
     if (Math.hypot(dxPx, dyPx) > 3) d.moved = true
-    const scaleX = vbW / rect.width
-    const scaleY = vbH / rect.height
-    const next = clampPan(d.startPanX - dxPx * scaleX, d.startPanY - dyPx * scaleY, zoom)
+    // Uniform px-per-viewBox-unit scale for slice/aspect-fill rendering
+    const pxPerUnit = Math.max(rect.width / vbW, rect.height / vbH)
+    if (!Number.isFinite(pxPerUnit) || pxPerUnit <= 0) return
+    const next = clampPan(
+      d.startPanX - dxPx / pxPerUnit,
+      d.startPanY - dyPx / pxPerUnit,
+      zoom,
+    )
     setPan(next)
   }
 
@@ -490,8 +528,8 @@ export function RouteMap({
   // Map SVG point to relative percent position for crisp HTML tooltip overlay
   const tooltipStyle = useMemo(() => {
     if (!hover) return undefined
-    const px = ((hover.x - vbX) / vbW) * 100
-    const py = ((hover.y - vbY) / vbH) * 100
+    const px = ((hover.x - viewX) / viewW) * 100
+    const py = ((hover.y - viewY) / viewH) * 100
     const clampedX = Math.max(18, Math.min(82, px))
     const above = py > 34
     return {
@@ -499,7 +537,7 @@ export function RouteMap({
       top: `${Math.max(10, Math.min(90, py))}%`,
       transform: above ? 'translate(-50%, calc(-100% - 14px))' : 'translate(-50%, 16px)',
     } as const
-  }, [hover, vbX, vbY, vbW, vbH])
+  }, [hover, viewX, viewY, viewW, viewH])
 
   const posNode = targetNodeId ? CORRIDOR_NODES[targetNodeId] : null
 
@@ -565,7 +603,7 @@ export function RouteMap({
       >
         <svg
           viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
-          preserveAspectRatio="xMidYMid meet"
+          preserveAspectRatio="xMidYMid slice"
           role="img"
           aria-label={
             'Illustrative Mumbai corridor over simulated directed road graph. ' +
