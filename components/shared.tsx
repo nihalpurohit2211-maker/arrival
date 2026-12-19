@@ -36,13 +36,15 @@ const icons: Record<Role, string> = {
   simulation: 'M3 6h4m4 0h10 M3 12h10m4 0h4 M3 18h4m4 0h10 M7 4h4v4H7z M13 10h4v4h-4z M7 16h4v4H7z',
 }
 
-// Role-appropriate navigation: Desk does not see Simulation lab; Driver/Crew use stripped views.
+// Keep all 5 workspaces pinned in consistent order so switching roles in the demo never jumps or hides icons.
+// Data isolation is strictly enforced server-side by /api role projections.
+const ALL_ROLES: Role[] = ['dispatch', 'desk', 'crew', 'driver', 'simulation']
 const navByRole: Record<Role, Role[]> = {
-  dispatch: ['dispatch', 'desk', 'crew', 'driver', 'simulation'],
-  desk: ['desk'],
-  crew: ['crew'],
-  driver: ['driver'],
-  simulation: ['simulation', 'dispatch', 'desk'],
+  dispatch: ALL_ROLES,
+  desk: ALL_ROLES,
+  crew: ALL_ROLES,
+  driver: ALL_ROLES,
+  simulation: ALL_ROLES,
 }
 
 export const roleUrl = (role: Role, id: string, facility?: string) =>

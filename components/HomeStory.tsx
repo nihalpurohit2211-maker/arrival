@@ -1,233 +1,15 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { MIN, START } from '../src/domain.ts'
-import type { Alert, Decision, Incident, Option } from '../src/domain.ts'
+import type { Decision } from '../src/domain.ts'
 import { WindowBar } from './WindowBar'
 
-type BeatId = 'match' | 'accepted' | 'flood' | 'divert'
-
-type HeroBeat = {
-  id: BeatId
-  step: string
-  pill: string
-  shortPill: string
-  kicker: string
-  summary: string
-  storyJumpAt: number
-  destination: string | null
-  journey: Incident['journey']
-  now: number
-  earliest: number | null
-  latest: number | null
-  windowState: Decision['window']
-  alert: Alert | null
-  options?: Option[]
-  ambX: number
-  ambY: number
-  showFlood: boolean
-  activeTarget: 'B' | 'C'
-  bLabel: string
-  cLabel: string
-  tone: 'neutral' | 'ok' | 'bad'
-}
-
-const MATCH_OPTIONS: Option[] = [
-  {
-    id: 'A',
-    name: 'BKC General',
-    status: 'unavailable',
-    reasons: ['No slot available'],
-    route: null,
-    earliest: null,
-    latest: null,
-    handoff: null,
-    through: null,
-  },
-  {
-    id: 'B',
-    name: 'Sion Trauma',
-    status: 'qualified',
-    reasons: ['Qualified'],
-    route: null,
-    earliest: START + 10 * MIN,
-    latest: START + 13 * MIN,
-    handoff: 2,
-    through: START + 16 * MIN,
-  },
-  {
-    id: 'C',
-    name: 'Chembur Care',
-    status: 'qualified',
-    reasons: ['Backup option'],
-    route: null,
-    earliest: START + 14 * MIN,
-    latest: START + 17 * MIN,
-    handoff: 2,
-    through: START + 25 * MIN,
-  },
-]
-
-const HERO_BEATS: HeroBeat[] = [
-  {
-    id: 'match',
-    step: '01',
-    pill: '01 Match',
-    shortPill: '01 Match',
-    kicker: '01 · MATCH · 17:00',
-    summary: 'Hard readiness gates exclude A · BKC (no slot). B · Sion leads at 10–13 min; C · Chembur backs up.',
-    storyJumpAt: 0.12,
-    destination: null,
-    journey: 'open',
-    now: START,
-    earliest: null,
-    latest: null,
-    windowState: {
-      status: 'unverified',
-      coverage: 'UNCONFIRMED',
-      sourceTier: 'feed',
-      margin: null,
-      deadline: null,
-      responseDeadline: null,
-      suggestedThrough: null,
-      minExtensionMin: null,
-      action: 'Select qualified hospital B · Sion',
-    },
-    alert: null,
-    options: MATCH_OPTIONS,
-    // Start well east of Kurla node (135) so sprite/shadow never overlap Kurla label
-    ambX: 228,
-    ambY: 248,
-    showFlood: false,
-    activeTarget: 'B',
-    bLabel: 'B · Sion · 10–13m',
-    cLabel: 'C · Chembur · 14–17m',
-    tone: 'neutral',
-  },
-  {
-    id: 'accepted',
-    step: '02',
-    pill: '02 Accepted +3m',
-    shortPill: '02 Accepted +3m',
-    kicker: '02 · ACCEPTED · 17:00',
-    summary: 'B · Sion desk accepts through 17:16. Latest ETA 17:13 leaves a signed +3 min buffer.',
-    storyJumpAt: 0.42,
-    destination: 'B',
-    journey: 'enroute',
-    now: START,
-    earliest: START + 10 * MIN,
-    latest: START + 13 * MIN,
-    windowState: {
-      status: 'confirmed',
-      coverage: 'COVERED',
-      sourceTier: 'desk',
-      margin: 3,
-      deadline: START + 16 * MIN,
-      responseDeadline: null,
-      suggestedThrough: START + 16 * MIN,
-      minExtensionMin: 0,
-      action: 'Retain approved destination',
-    },
-    alert: {
-      id: 'hero-ill-b-1',
-      facility: 'B',
-      status: 'accepted',
-      sentAt: START,
-      replyBy: START + 90_000,
-      until: START + 16 * MIN,
-    },
-    ambX: 294,
-    ambY: 248,
-    showFlood: false,
-    activeTarget: 'B',
-    bLabel: 'B · Accepted · +3m',
-    cLabel: 'C · Chembur · 14–17m',
-    tone: 'ok',
-  },
-  {
-    id: 'flood',
-    step: '03',
-    pill: '03 Flood −5m',
-    shortPill: '03 Flood −5m',
-    kicker: '03 · FLOOD BREACH · 17:04',
-    summary: 'Waterlogging closes Kurla low road. Detour pushes latest ETA to 17:21 (−5 min breach) — never a silent reroute.',
-    storyJumpAt: 0.66,
-    destination: 'B',
-    journey: 'enroute',
-    now: START + 4 * MIN,
-    earliest: START + 18 * MIN,
-    latest: START + 21 * MIN,
-    windowState: {
-      status: 'reconfirm',
-      coverage: 'BREACH',
-      sourceTier: 'desk',
-      margin: -5,
-      deadline: START + 16 * MIN,
-      responseDeadline: START + 5.5 * MIN,
-      suggestedThrough: START + 23 * MIN,
-      minExtensionMin: 5,
-      action: 'B declines past 17:16 — review backup C',
-    },
-    alert: {
-      id: 'hero-ill-b-2',
-      facility: 'B',
-      status: 'reconfirm',
-      sentAt: START,
-      replyBy: START + 5.5 * MIN,
-      until: START + 16 * MIN,
-    },
-    ambX: 372,
-    ambY: 248,
-    showFlood: true,
-    activeTarget: 'B',
-    bLabel: 'B · reconfirm (−5m)',
-    cLabel: 'C · Chembur · 14–17m',
-    tone: 'bad',
-  },
-  {
-    id: 'divert',
-    step: '04',
-    pill: '04 Divert C +7m',
-    shortPill: '04 Divert +7m',
-    kicker: '04 · DIVERTED TO C · 17:04',
-    summary: 'B declines; operator approves backup C · Chembur through 17:25, restoring a +7 min covered window.',
-    storyJumpAt: 0.92,
-    destination: 'C',
-    journey: 'enroute',
-    now: START + 4 * MIN,
-    earliest: START + 15 * MIN,
-    latest: START + 18 * MIN,
-    windowState: {
-      status: 'confirmed',
-      coverage: 'COVERED',
-      sourceTier: 'desk',
-      margin: 7,
-      deadline: START + 25 * MIN,
-      responseDeadline: null,
-      suggestedThrough: START + 25 * MIN,
-      minExtensionMin: 0,
-      action: 'Retain approved destination',
-    },
-    alert: {
-      id: 'hero-ill-c-1',
-      facility: 'C',
-      status: 'accepted',
-      sentAt: START + 4 * MIN,
-      replyBy: START + 6 * MIN,
-      until: START + 25 * MIN,
-    },
-    ambX: 536,
-    ambY: 300,
-    showFlood: true,
-    activeTarget: 'C',
-    bLabel: 'B · declined',
-    cLabel: 'C · Approved · +7m',
-    tone: 'ok',
-  },
-]
+type ChapterId = 'descend' | 'match' | 'adapt' | 'arrive'
 
 type Chapter = {
-  id: 'match' | 'commit' | 'adapt' | 'arrive'
+  id: ChapterId
+  label: string
   range: [number, number]
   jumpAt: number
   kicker: string
@@ -237,69 +19,103 @@ type Chapter = {
 
 const CHAPTERS: Chapter[] = [
   {
-    id: 'match',
+    id: 'descend',
+    label: 'DESCEND',
     range: [0, 0.28],
-    jumpAt: 0.08,
-    kicker: '01 · MATCH',
-    title: 'Nearest A has no slot; B qualifies at 10–13 min',
-    body: 'Hard capability and freshness gates exclude A · BKC (0 slots) immediately. B · Sion (10–13 min) and backup C · Chembur (14–17 min) qualify from Kurla.',
+    jumpAt: 0.0,
+    kicker: '01 · DESCEND · 17:00',
+    title: 'From aerial Mumbai into the live corridor',
+    body: 'Hard capability and freshness gates exclude A · BKC (no slot) before a single route is committed. B · Sion qualifies at 10–13 min; C · Chembur backs up.',
   },
   {
-    id: 'commit',
-    range: [0.28, 0.54],
-    jumpAt: 0.4,
-    kicker: '02 · COMMIT',
+    id: 'match',
+    label: 'MATCH',
+    range: [0.28, 0.56],
+    jumpAt: 0.42,
+    kicker: '02 · MATCH · 17:00',
     title: 'B · Sion accepts through 17:16 (+3 min covered)',
-    body: 'Every role sees the same signed commitment deadline and evidence tier — never an unverified bed feed masquerading as acceptance.',
+    body: 'Every seat sees the same signed commitment deadline and evidence tier — never an unverified bed feed masquerading as acceptance.',
   },
   {
     id: 'adapt',
-    range: [0.54, 0.8],
-    jumpAt: 0.66,
-    kicker: '03 · FLOOD & BREACH',
+    label: 'ADAPT',
+    range: [0.56, 0.8],
+    jumpAt: 0.67,
+    kicker: '03 · FLOOD & BREACH · 17:04',
     title: 'Waterlogging at 17:04 triggers a −5 min breach',
     body: 'Flooding closes the Kurla low road; detouring pushes latest ETA to 17:21 (−5 min BREACH). B declines past 17:16 and dispatch reviews backup C.',
   },
   {
     id: 'arrive',
+    label: 'ARRIVE',
     range: [0.8, 1.01],
-    jumpAt: 0.92,
-    kicker: '04 · ARRIVE',
+    jumpAt: 0.93,
+    kicker: '04 · ARRIVE · 17:04',
     title: 'Human-approved diversion restores +7 min margin',
-    body: 'The driver keeps an approved corridor to C · Chembur, the receiving desk prepares the right team, the crew records handoff, and the family sees minimal progress.',
+    body: 'The ambulance glides onto the approved green corridor to C · Chembur. The desk prepares the right team, the crew records handoff, and zero silent reroutes occur.',
   },
 ]
 
-// Hero corridor card viewBox (960x440) — generous margins around labels & ambulance
-const HERO_NODES = {
-  K: { x: 135, y: 248, label: 'Kurla' },
-  J: { x: 372, y: 248, label: 'Kurla Jct' },
-  A: { x: 432, y: 102, label: 'A · BKC' },
-  L: { x: 610, y: 92, label: 'LBS Marg' },
-  B: { x: 818, y: 196, label: 'B · Sion' },
-  C: { x: 668, y: 342, label: 'C · Chembur' },
-} as const
+type Pt = { x: number; y: number }
 
 // Scroll story corridor layout (1200x680)
 const MAP_NODES = {
   K: { x: 195, y: 360, label: 'Kurla' },
   J: { x: 470, y: 360, label: 'Kurla Jct' },
-  A: { x: 545, y: 170, label: 'A · BKC', sub: 'no slot' },
-  L: { x: 755, y: 155, label: 'LBS Marg' },
+  A: { x: 545, y: 168, label: 'A · BKC', sub: 'no slot' },
+  L: { x: 755, y: 148, label: 'LBS Marg' },
   B: { x: 1010, y: 295, label: 'B · Sion', sub: '10–13m' },
-  C: { x: 830, y: 445, label: 'C · Chembur', sub: '14–17m' },
+  C: { x: 830, y: 468, label: 'C · Chembur', sub: '14–17m' },
 } as const
 
-function clamp01(n: number) {
+// Curved corridor control points for natural road geometry
+const CURVES = {
+  KJ: { p0: MAP_NODES.K, p1: { x: 332, y: 342 }, p2: MAP_NODES.J },
+  JB: { p0: MAP_NODES.J, p1: { x: 736, y: 356 }, p2: MAP_NODES.B },
+  JC: { p0: MAP_NODES.J, p1: { x: 632, y: 438 }, p2: MAP_NODES.C },
+  JLB: { p0: MAP_NODES.J, p1: { x: 700, y: 132 }, p2: MAP_NODES.B },
+  KA: { p0: MAP_NODES.K, p1: { x: 328, y: 224 }, p2: MAP_NODES.A },
+  JA: { p0: MAP_NODES.J, p1: { x: 476, y: 256 }, p2: MAP_NODES.A },
+} as const
+
+function quadD(c: { p0: Pt; p1: Pt; p2: Pt }): string {
+  return `M${c.p0.x} ${c.p0.y} Q${c.p1.x} ${c.p1.y} ${c.p2.x} ${c.p2.y}`
+}
+
+function quadPoint(c: { p0: Pt; p1: Pt; p2: Pt }, t: number): Pt {
+  const u = 1 - t
+  return {
+    x: u * u * c.p0.x + 2 * u * t * c.p1.x + t * t * c.p2.x,
+    y: u * u * c.p0.y + 2 * u * t * c.p1.y + t * t * c.p2.y,
+  }
+}
+
+function quadAngleDeg(c: { p0: Pt; p1: Pt; p2: Pt }, t: number): number {
+  const dx = 2 * (1 - t) * (c.p1.x - c.p0.x) + 2 * t * (c.p2.x - c.p1.x)
+  const dy = 2 * (1 - t) * (c.p1.y - c.p0.y) + 2 * t * (c.p2.y - c.p1.y)
+  return (Math.atan2(dy, dx) * 180) / Math.PI
+}
+
+function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n))
 }
 
-function lerp(a: number, b: number, t: number) {
+function smoothstep(t: number): number {
+  const x = clamp01(t)
+  return x * x * (3 - 2 * x)
+}
+
+function easeInOutSine(t: number): number {
+  return -(Math.cos(Math.PI * clamp01(t)) - 1) / 2
+}
+
+function lerp(a: number, b: number, t: number): number {
   return a + (b - a) * t
 }
 
 function illustrativeStoryWindow(progress: number): {
   stage: 'accepted' | 'reconfirm' | 'diverted'
+  hudText: string
   phaseLabel: string
   now: number
   destination: string
@@ -307,16 +123,19 @@ function illustrativeStoryWindow(progress: number): {
   latest: number
   windowState: Decision['window']
   alertStatus: 'accepted' | 'reconfirm'
+  tone: 'ok' | 'bad'
 } {
-  if (progress < 0.54) {
+  if (progress < 0.56) {
     return {
       stage: 'accepted',
+      hudText: '17:00 · En route to B · Sion (+3m)',
       phaseLabel: 'B accepted · +3 min',
       now: START,
       destination: 'B',
       earliest: START + 10 * MIN,
       latest: START + 13 * MIN,
       alertStatus: 'accepted',
+      tone: 'ok',
       windowState: {
         status: 'confirmed',
         coverage: 'COVERED',
@@ -333,12 +152,14 @@ function illustrativeStoryWindow(progress: number): {
   if (progress < 0.8) {
     return {
       stage: 'reconfirm',
+      hudText: '17:04 · Flood closure · Breach (−5m)',
       phaseLabel: 'Flood closure · −5 min',
       now: START + 4 * MIN,
       destination: 'B',
       earliest: START + 18 * MIN,
       latest: START + 21 * MIN,
       alertStatus: 'reconfirm',
+      tone: 'bad',
       windowState: {
         status: 'reconfirm',
         coverage: 'BREACH',
@@ -354,12 +175,14 @@ function illustrativeStoryWindow(progress: number): {
   }
   return {
     stage: 'diverted',
+    hudText: '17:04 · Approved diversion → C · Chembur (+7m)',
     phaseLabel: 'Diverted to C · +7 min',
     now: START + 4 * MIN,
     destination: 'C',
     earliest: START + 15 * MIN,
     latest: START + 18 * MIN,
     alertStatus: 'accepted',
+    tone: 'ok',
     windowState: {
       status: 'confirmed',
       coverage: 'COVERED',
@@ -376,9 +199,11 @@ function illustrativeStoryWindow(progress: number): {
 
 export function HomeStory() {
   const storyRef = useRef<HTMLDivElement>(null)
-  const [activeBeatId, setActiveBeatId] = useState<BeatId>('match')
+  const playRafRef = useRef<number>(0)
+  const isPlayingRef = useRef(false)
   const [progress, setProgress] = useState(0)
   const [reducedMotion, setReducedMotion] = useState(false)
+  const [isPlaying, setIsPlaying] = useState(false)
 
   useEffect(() => {
     const mq = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -388,6 +213,18 @@ export function HomeStory() {
     return () => mq.removeEventListener('change', onChange)
   }, [])
 
+  const stopPlayback = useCallback(() => {
+    if (playRafRef.current) {
+      cancelAnimationFrame(playRafRef.current)
+      playRafRef.current = 0
+    }
+    if (isPlayingRef.current) {
+      isPlayingRef.current = false
+      setIsPlaying(false)
+    }
+  }, [])
+
+  // Track scroll position deterministically
   useEffect(() => {
     if (reducedMotion) return
     let raf = 0
@@ -413,7 +250,60 @@ export function HomeStory() {
     }
   }, [reducedMotion])
 
+  // Cancel auto-play cleanly when user manually scrolls via wheel or touch
+  useEffect(() => {
+    const onManualInput = () => {
+      if (isPlayingRef.current) stopPlayback()
+    }
+    window.addEventListener('wheel', onManualInput, { passive: true })
+    window.addEventListener('touchstart', onManualInput, { passive: true })
+    return () => {
+      window.removeEventListener('wheel', onManualInput)
+      window.removeEventListener('touchstart', onManualInput)
+      stopPlayback()
+    }
+  }, [stopPlayback])
+
+  const startOrTogglePlayback = () => {
+    if (isPlayingRef.current) {
+      stopPlayback()
+      return
+    }
+    const el = storyRef.current
+    if (!el) return
+    const total = Math.max(1, el.offsetHeight - window.innerHeight)
+    const startY = el.offsetTop
+    const currentP = clamp01((window.scrollY - startY) / total)
+    const fromP = currentP >= 0.96 ? 0 : currentP
+    const remaining = Math.max(0.08, 1 - fromP)
+    const durationMs = 12000 * remaining
+
+    if (currentP >= 0.96) {
+      window.scrollTo(0, startY)
+    }
+
+    isPlayingRef.current = true
+    setIsPlaying(true)
+    const t0 = performance.now()
+
+    const tick = (now: number) => {
+      if (!isPlayingRef.current) return
+      const elapsed = now - t0
+      const u = clamp01(elapsed / durationMs)
+      const eased = easeInOutSine(u)
+      const nextP = lerp(fromP, 1, eased)
+      window.scrollTo(0, startY + nextP * total)
+      if (u < 1) {
+        playRafRef.current = requestAnimationFrame(tick)
+      } else {
+        stopPlayback()
+      }
+    }
+    playRafRef.current = requestAnimationFrame(tick)
+  }
+
   const jumpToChapter = (chapter: Chapter) => {
+    stopPlayback()
     const el = storyRef.current
     if (!el) return
     const total = Math.max(1, el.offsetHeight - window.innerHeight)
@@ -421,39 +311,94 @@ export function HomeStory() {
     window.scrollTo({ top: targetY, behavior: reducedMotion ? 'auto' : 'smooth' })
   }
 
-  const activeBeat = HERO_BEATS.find((b) => b.id === activeBeatId) ?? HERO_BEATS[0]
   const activeChapter =
     CHAPTERS.find((c) => progress >= c.range[0] && progress < c.range[1]) ?? CHAPTERS[3]
   const ill = illustrativeStoryWindow(progress)
 
-  // Deterministic, reversible scroll choreography inside #story (260vh)
-  const routeDraw = clamp01(0.45 + progress * 1.4)
+  // ==================== CINEMATIC ZOOM-DESCENT (0.00 -> 0.28) ====================
+  const descentT = smoothstep(progress / 0.28)
+  const crossfadeT = smoothstep((progress - 0.14) / 0.14)
+  const aerialScale = 1.0 + descentT * 0.38
+  const aerialOpacity = 1 - crossfadeT
+
+  // Cloud wisps part outward (left/right/down) during the descent
+  const cloudWindow = clamp01((progress - 0.03) / 0.26)
+  const cloudOpacity = Math.sin(cloudWindow * Math.PI) * 0.72
+  const cloudSpread = smoothstep(cloudWindow)
+  const bloomOpacity = Math.sin(clamp01((progress - 0.1) / 0.18) * Math.PI) * 0.22
+
+  // Hero opening typography cross-fades cleanly into compact glass chapter card
+  const heroOverlayOpacity = 1 - smoothstep((progress - 0.12) / 0.1)
+  const chapterCardOpacity = smoothstep((progress - 0.18) / 0.1)
+  const dockOpacity = smoothstep((progress - 0.22) / 0.1)
+  const hudOpacity = smoothstep((progress - 0.26) / 0.08)
+
+  // ==================== AMBULANCE CURVE & CAMERA MOTION (0.26 -> 1.00) ====================
+  // Starts cleanly east of Kurla (t = 0.28 on KJ curve) so sprite NEVER overlaps Kurla label
+  const KJ_START_T = 0.28
+  let ambPt: Pt = quadPoint(CURVES.KJ, KJ_START_T)
+  let ambAngle = quadAngleDeg(CURVES.KJ, KJ_START_T)
+  let wakeKJ = 0 // 0..1 progress along KJ curve from KJ_START_T to 1
+  let wakeJC = 0 // 0..1 progress along JC curve
+
+  if (progress >= 0.26 && progress < 0.56) {
+    const t = smoothstep((progress - 0.26) / 0.3)
+    const kt = lerp(KJ_START_T, 1, t)
+    ambPt = quadPoint(CURVES.KJ, kt)
+    ambAngle = quadAngleDeg(CURVES.KJ, kt)
+    wakeKJ = t
+  } else if (progress >= 0.56 && progress < 0.8) {
+    // Dramatic pause at Kurla Jct during FLOODED · 17:04 burst
+    ambPt = MAP_NODES.J
+    const pivotT = smoothstep((progress - 0.72) / 0.08)
+    ambAngle = lerp(quadAngleDeg(CURVES.KJ, 1), quadAngleDeg(CURVES.JC, 0), pivotT)
+    wakeKJ = 1
+  } else if (progress >= 0.8) {
+    const t = smoothstep((progress - 0.8) / 0.17)
+    ambPt = quadPoint(CURVES.JC, t)
+    ambAngle = quadAngleDeg(CURVES.JC, t)
+    wakeKJ = 1
+    wakeJC = t
+  }
+
+  // Live camera pan / micro-zoom synced to ambulance & flood burst
+  const mapSettleScale = lerp(1.12, 1.0, crossfadeT)
+  let camScale = mapSettleScale
+  let camPanX = 0
+  let camPanY = 0
+  if (progress >= 0.28 && progress < 0.56) {
+    const t = smoothstep((progress - 0.28) / 0.28)
+    camScale = lerp(1.0, 1.06, t)
+    camPanX = lerp(0, 1.8, t)
+    camPanY = lerp(0, -0.8, t)
+  } else if (progress >= 0.56 && progress < 0.8) {
+    const t = smoothstep((progress - 0.56) / 0.14)
+    camScale = lerp(1.06, 1.09, t)
+    camPanX = lerp(1.8, -1.6, t)
+    camPanY = lerp(-0.8, -1.2, t)
+  } else if (progress >= 0.8) {
+    const t = smoothstep((progress - 0.8) / 0.18)
+    camScale = lerp(1.09, 1.02, t)
+    camPanX = lerp(-1.6, -2.4, t)
+    camPanY = lerp(-1.2, -2.2, t)
+  }
+
   const showFlood = ill.stage !== 'accepted'
   const showC = ill.stage === 'diverted'
+  const showEndingCard = progress >= 0.84
   const bPinLabel =
     ill.stage === 'diverted'
       ? 'B · declined'
       : ill.stage === 'reconfirm'
         ? 'B · reconfirm (−5m)'
         : 'B · Sion · 10–13m'
-  const showEndingCard = progress >= 0.84
+  const floodMid = quadPoint(CURVES.JB, 0.5)
+  const floodRipple1 = quadPoint(CURVES.JB, 0.36)
+  const floodRipple2 = quadPoint(CURVES.JB, 0.62)
 
-  // Ambulance starts cleanly east of Kurla node (195 + 76 = 271) so it NEVER overlaps Kurla label
-  const ambStartX = MAP_NODES.K.x + 76
-  let ambX: number = ambStartX
-  let ambY: number = MAP_NODES.K.y
-  if (progress >= 0.14 && progress < 0.54) {
-    const t = clamp01((progress - 0.14) / 0.4)
-    ambX = lerp(ambStartX, MAP_NODES.J.x, t)
-    ambY = lerp(MAP_NODES.K.y, MAP_NODES.J.y, t)
-  } else if (progress >= 0.54 && progress < 0.8) {
-    ambX = MAP_NODES.J.x
-    ambY = MAP_NODES.J.y
-  } else if (progress >= 0.8) {
-    const t = clamp01((progress - 0.8) / 0.18)
-    ambX = lerp(MAP_NODES.J.x, MAP_NODES.C.x, t)
-    ambY = lerp(MAP_NODES.J.y, MAP_NODES.C.y, t)
-  }
+  // Normalized wake length along KJ (gap 0..KJ_START_T, glowing trail from KJ_START_T -> ambulance)
+  const kjWakeDash = `0 ${KJ_START_T * 100} ${(1 - KJ_START_T) * 100 * wakeKJ} 200`
+  const jcWakeDash = `${100 * wakeJC} 200`
 
   return (
     <div className="ia-home aw-hs-root">
@@ -464,7 +409,7 @@ export function HomeStory() {
         .aw-hs-nav {
           position: sticky;
           top: 0;
-          z-index: 40;
+          z-index: 50;
           background: rgba(245, 245, 240, 0.94);
           backdrop-filter: blur(10px);
           border-bottom: 1px solid var(--border);
@@ -497,54 +442,374 @@ export function HomeStory() {
           color: #ffffff;
         }
 
-        /* ==================== SIGNATURE IVORY ATLAS HERO SHOWCASE ==================== */
-        .aw-hs-hero {
+        /* ==================== DESKTOP FULL-BLEED CINEMATIC STAGE ==================== */
+        .aw-hs-story {
           position: relative;
-          overflow: hidden;
+          height: 440vh;
+          z-index: 1;
           border-bottom: 1px solid var(--border);
-          background:
-            radial-gradient(ellipse 75% 80% at 82% 20%, rgba(35, 123, 87, 0.08) 0%, transparent 56%),
-            linear-gradient(160deg, #fafaf5 0%, #f1f3ec 60%, #e9ede6 100%);
-          padding: 26px 28px 24px;
+          background: #eef0ea;
         }
-        .aw-hs-hero-backdrop {
+        .aw-hs-sticky {
+          position: sticky;
+          top: 49px;
+          height: calc(100vh - 49px);
+          min-height: 540px;
+          overflow: hidden;
+          background: #0f2423;
+        }
+
+        /* Layer 1: Full-bleed crisp aerial Mumbai photo */
+        .aw-hs-aerial-layer {
           position: absolute;
           inset: 0;
           pointer-events: none;
-          overflow: hidden;
+          will-change: transform, opacity;
+          transform-origin: center 52%;
+          z-index: 2;
         }
-        .aw-hs-hero-backdrop img {
+        .aw-hs-aerial-layer img {
           width: 100%;
           height: 100%;
           object-fit: cover;
           object-position: center 46%;
-          opacity: 0.14;
-          filter: saturate(0.55) contrast(0.92);
+          filter: saturate(1.12) contrast(1.06) brightness(0.96);
           display: block;
         }
-        .aw-hs-hero-backdrop::after {
-          content: '';
+        .aw-hs-aerial-scrim {
           position: absolute;
           inset: 0;
           background:
-            linear-gradient(96deg, rgba(247, 247, 242, 0.96) 0%, rgba(245, 245, 240, 0.82) 48%, rgba(241, 244, 238, 0.72) 100%),
-            linear-gradient(180deg, rgba(250, 250, 245, 0.25) 0%, rgba(241, 244, 238, 0.65) 100%);
+            linear-gradient(96deg, rgba(10, 26, 25, 0.72) 0%, rgba(12, 32, 31, 0.44) 44%, rgba(12, 32, 31, 0.14) 76%, rgba(10, 26, 25, 0.22) 100%),
+            linear-gradient(180deg, rgba(10, 26, 25, 0.28) 0%, rgba(10, 26, 25, 0.0) 35%, rgba(10, 26, 25, 0.34) 100%);
         }
-        .aw-hs-hero-inner {
+
+        /* Layer 2: Layered soft white atmospheric clouds parting outward */
+        .aw-hs-clouds {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+          z-index: 6;
+          overflow: hidden;
+        }
+        .aw-hs-cloud {
+          position: absolute;
+          border-radius: 50%;
+          filter: blur(28px);
+          will-change: transform, opacity;
+        }
+        .aw-hs-cloud-left {
+          width: 68vw;
+          height: 62vh;
+          top: 8%;
+          left: -18%;
+          background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.94) 0%, rgba(244, 248, 246, 0.65) 45%, rgba(244, 248, 246, 0) 76%);
+        }
+        .aw-hs-cloud-right {
+          width: 68vw;
+          height: 60vh;
+          top: 14%;
+          right: -18%;
+          background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.92) 0%, rgba(242, 247, 244, 0.6) 44%, rgba(242, 247, 244, 0) 76%);
+        }
+        .aw-hs-cloud-bottom {
+          width: 96vw;
+          height: 52vh;
+          bottom: -18%;
+          left: 2%;
+          background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.96) 0%, rgba(245, 247, 243, 0.72) 48%, rgba(245, 247, 243, 0) 78%);
+        }
+        .aw-hs-bloom {
+          position: absolute;
+          inset: 0;
+          background: #fafaf6;
+          pointer-events: none;
+          z-index: 7;
+        }
+
+        /* Layer 3: Vivid Ivory Mumbai Corridor Relief Map + locked SVG camera */
+        .aw-hs-map-stage {
+          position: absolute;
+          inset: 0;
+          overflow: hidden;
+          background: #e9ece4;
+          z-index: 3;
+          will-change: opacity;
+        }
+        .aw-hs-camera {
+          position: absolute;
+          inset: 0;
+          transform-origin: center center;
+          will-change: transform;
+        }
+        .aw-hs-photo {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: center 48%;
+          filter: saturate(1.16) contrast(1.08) brightness(0.97);
+          display: block;
+        }
+        .aw-hs-map-scrim {
+          position: absolute;
+          inset: 0;
+          background:
+            radial-gradient(ellipse 85% 80% at 55% 48%, rgba(255, 255, 255, 0.04) 0%, rgba(235, 239, 232, 0.28) 100%),
+            linear-gradient(125deg, rgba(245, 245, 240, 0.34) 0%, rgba(245, 245, 240, 0.04) 48%, rgba(245, 245, 240, 0.16) 100%);
+          pointer-events: none;
+        }
+        .aw-hs-map-svg {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          display: block;
+        }
+
+        /* Movie-grade SVG animations (disabled under prefers-reduced-motion) */
+        .aw-hs-route-flow {
+          animation: aw-hs-dash 1.6s linear infinite;
+        }
+        .aw-hs-beacon-red {
+          animation: aw-hs-flash-red 0.72s steps(2, end) infinite;
+        }
+        .aw-hs-beacon-blue {
+          animation: aw-hs-flash-blue 0.72s steps(2, end) infinite;
+        }
+        .aw-hs-water-ripple {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: aw-hs-ripple 2.1s ease-out infinite;
+        }
+        .aw-hs-water-ripple-delay {
+          animation-delay: 0.7s;
+        }
+        .aw-hs-water-ripple-delay2 {
+          animation-delay: 1.4s;
+        }
+        .aw-hs-flood-pulse {
+          animation: aw-hs-flood-fade 1.8s ease-in-out infinite;
+        }
+        .aw-hs-pulse-ring {
+          transform-box: fill-box;
+          transform-origin: center;
+          animation: aw-hs-ring 2.2s ease-out infinite;
+        }
+        @keyframes aw-hs-dash {
+          from { stroke-dashoffset: 36; }
+          to { stroke-dashoffset: 0; }
+        }
+        @keyframes aw-hs-flash-red {
+          0%, 49% { opacity: 0.92; }
+          50%, 100% { opacity: 0.12; }
+        }
+        @keyframes aw-hs-flash-blue {
+          0%, 49% { opacity: 0.12; }
+          50%, 100% { opacity: 0.92; }
+        }
+        @keyframes aw-hs-ripple {
+          0% { transform: scale(0.35); opacity: 0.78; }
+          100% { transform: scale(2.15); opacity: 0; }
+        }
+        @keyframes aw-hs-flood-fade {
+          0%, 100% { opacity: 0.95; }
+          50% { opacity: 0.72; }
+        }
+        @keyframes aw-hs-ring {
+          0% { opacity: 0.85; transform: scale(0.95); }
+          70% { opacity: 0.14; transform: scale(1.24); }
+          100% { opacity: 0; transform: scale(1.28); }
+        }
+
+        /* ==================== OVERLAY CHROME ==================== */
+        .aw-hs-overlay {
           position: relative;
-          z-index: 2;
-          max-width: 1300px;
-          margin: 0 auto;
-          display: grid;
-          grid-template-columns: minmax(310px, 430px) minmax(0, 1fr);
-          gap: 28px;
-          align-items: center;
+          z-index: 12;
+          height: 100%;
+          padding: 26px 34px 20px;
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          pointer-events: none;
         }
-        .aw-hs-hero-copy {
+        .aw-hs-top-row {
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 18px;
+          position: relative;
+        }
+        .aw-hs-top-left {
+          position: relative;
+          flex: 1 1 auto;
+          min-width: 0;
+          max-width: 560px;
+        }
+
+        /* Dramatic opening hero copy over full-bleed Mumbai */
+        .aw-hs-hero-overlay {
           display: flex;
           flex-direction: column;
           gap: 14px;
-          min-width: 0;
+          max-width: 560px;
+          padding-top: clamp(18px, 6vh, 64px);
+          transition: opacity 180ms ease;
+          will-change: opacity, transform;
+        }
+        .aw-hs-hero-kicker {
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.12em;
+          color: #a9f0cf;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+        }
+        .aw-hs-hero-kicker-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #34d399;
+          box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28);
+          flex-shrink: 0;
+        }
+        .aw-hs-hero-overlay h1 {
+          font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+          font-size: clamp(38px, 4.4vw, 60px);
+          line-height: 1.05;
+          letter-spacing: -0.022em;
+          color: #ffffff;
+          text-shadow: 0 4px 26px rgba(0, 0, 0, 0.42);
+        }
+        .aw-hs-hero-lead {
+          font-size: clamp(16px, 1.35vw, 19px);
+          line-height: 1.48;
+          color: rgba(244, 249, 247, 0.94);
+          max-width: 46ch;
+          text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
+        }
+        .aw-hs-actions {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 10px;
+          margin-top: 4px;
+        }
+        .aw-hs-btn-hero-secondary {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          padding: 10px 16px;
+          border-radius: 8px;
+          border: 1px solid rgba(255, 255, 255, 0.46);
+          background: rgba(16, 40, 39, 0.56);
+          backdrop-filter: blur(8px);
+          color: #ffffff;
+          font-size: 14px;
+          font-weight: 600;
+          white-space: nowrap;
+          transition: background-color 150ms ease, border-color 150ms ease;
+        }
+        .aw-hs-btn-hero-secondary:hover {
+          background: rgba(16, 40, 39, 0.8);
+          border-color: rgba(255, 255, 255, 0.78);
+        }
+        .aw-hs-btn-play {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 7px;
+          padding: 10px 15px;
+          border-radius: 999px;
+          border: 1px solid rgba(169, 240, 207, 0.55);
+          background: rgba(18, 59, 58, 0.76);
+          backdrop-filter: blur(8px);
+          color: #ffffff;
+          font-size: 13.5px;
+          font-weight: 650;
+          white-space: nowrap;
+          cursor: pointer;
+          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
+          transition: background-color 150ms ease, transform 150ms ease, border-color 150ms ease;
+        }
+        .aw-hs-btn-play:hover {
+          background: #237b57;
+          border-color: #a9f0cf;
+          transform: translateY(-1px);
+        }
+        .aw-hs-btn-play.is-playing {
+          background: #cf483d;
+          border-color: rgba(255, 255, 255, 0.65);
+        }
+        .aw-hs-btn-play-compact {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          gap: 6px;
+          min-height: 28px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          border: 1px solid var(--forest);
+          background: rgba(255, 255, 255, 0.94);
+          color: var(--forest);
+          font-size: 11.5px;
+          font-weight: 700;
+          white-space: nowrap;
+          cursor: pointer;
+          transition: background-color 150ms ease, color 150ms ease;
+        }
+        .aw-hs-btn-play-compact:hover {
+          background: var(--forest);
+          color: #ffffff;
+        }
+        .aw-hs-btn-play-compact.is-playing {
+          background: #cf483d;
+          border-color: #cf483d;
+          color: #ffffff;
+        }
+        .aw-hs-proof-strip {
+          display: grid;
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 14px;
+          padding-top: 14px;
+          margin-top: 6px;
+          border-top: 1px solid rgba(255, 255, 255, 0.24);
+          max-width: 490px;
+        }
+        .aw-hs-proof-item {
+          display: flex;
+          flex-direction: column;
+          gap: 2px;
+        }
+        .aw-hs-proof-item strong {
+          font-size: 13.5px;
+          font-weight: 750;
+          color: #ffffff;
+          text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+        }
+        .aw-hs-proof-item span {
+          font-size: 11.5px;
+          color: rgba(232, 243, 239, 0.88);
+          text-shadow: 0 1px 8px rgba(0, 0, 0, 0.42);
+        }
+
+        /* Compact glass chapter card (replaces hero copy once scrolled past 0.20) */
+        .aw-hs-copy {
+          position: absolute;
+          top: 0;
+          left: 0;
+          max-width: 410px;
+          background: rgba(255, 255, 255, 0.92);
+          backdrop-filter: blur(10px);
+          border: 1px solid var(--border);
+          border-radius: 12px;
+          padding: 13px 16px;
+          box-shadow: 0 10px 28px rgba(18, 59, 58, 0.11);
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          will-change: opacity, transform;
         }
         .aw-hs-kicker {
           font-size: 11px;
@@ -556,344 +821,100 @@ export function HomeStory() {
           gap: 7px;
           flex-wrap: wrap;
         }
-        .aw-hs-kicker-dot {
-          width: 7px;
-          height: 7px;
-          border-radius: 50%;
-          background: var(--approved);
-          box-shadow: 0 0 0 3px rgba(35, 123, 87, 0.18);
-          flex-shrink: 0;
-        }
-        .aw-hs-hero-copy h1 {
-          font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
-          font-size: clamp(32px, 3.5vw, 48px);
-          line-height: 1.07;
-          color: var(--forest);
-          letter-spacing: -0.02em;
-        }
-        .aw-hs-hero-lead {
-          font-size: clamp(15px, 1.2vw, 16.5px);
-          line-height: 1.5;
-          color: #2f4340;
-          max-width: 42ch;
-        }
-        .aw-hs-actions {
-          display: flex;
-          flex-wrap: wrap;
-          gap: 10px;
-          margin-top: 2px;
-        }
-        .aw-hs-proof-strip {
-          display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 10px;
-          padding-top: 14px;
-          margin-top: 4px;
-          border-top: 1px solid rgba(18, 59, 58, 0.13);
-        }
-        .aw-hs-proof-item {
-          display: flex;
-          flex-direction: column;
-          gap: 2px;
-          min-width: 0;
-        }
-        .aw-hs-proof-item strong {
-          font-size: 13px;
-          font-weight: 750;
-          color: var(--forest);
-          letter-spacing: -0.01em;
-          white-space: nowrap;
-        }
-        .aw-hs-proof-item span {
-          font-size: 11.5px;
-          color: var(--muted);
-          line-height: 1.3;
-        }
-
-        /* Interactive Ivory Transit Atlas Corridor Card */
-        .aw-hs-atlas-card {
-          background: rgba(255, 255, 255, 0.94);
-          border: 1px solid var(--border);
-          border-radius: 16px;
-          box-shadow: 0 20px 48px rgba(18, 59, 58, 0.11), 0 2px 8px rgba(18, 59, 58, 0.05);
-          overflow: hidden;
-          display: flex;
-          flex-direction: column;
-          min-width: 0;
-        }
-        .aw-hs-atlas-head {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-          padding: 10px 14px;
-          border-bottom: 1px solid var(--border-subtle);
-          background: rgba(248, 250, 248, 0.95);
-          flex-wrap: wrap;
-        }
-        .aw-hs-atlas-meta {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          min-width: 0;
-          flex-wrap: wrap;
-        }
-        .aw-hs-atlas-meta strong {
-          font-size: 12px;
-          font-weight: 700;
-          color: var(--forest);
-          white-space: nowrap;
-        }
-        .aw-hs-atlas-meta span {
-          font-size: 11.5px;
-          color: var(--muted);
-          white-space: nowrap;
-        }
-        .aw-hs-beat-tabs {
-          display: flex;
-          align-items: center;
-          gap: 4px;
-          flex-wrap: wrap;
-          min-width: 0;
-        }
-        .aw-hs-beat-tab {
-          border: 1px solid var(--border);
-          background: #ffffff;
-          color: #364a47;
-          min-height: 27px;
-          padding: 3px 9px;
-          border-radius: 999px;
-          font-size: 11.5px;
-          font-weight: 650;
-          white-space: nowrap;
-          transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
-        }
-        .aw-hs-beat-tab:hover:not(.is-active) {
-          border-color: var(--forest);
-          color: var(--forest);
-          background: var(--forest-soft);
-        }
-        .aw-hs-beat-tab.is-active {
-          background: var(--forest);
-          border-color: var(--forest);
-          color: #ffffff;
-          box-shadow: 0 2px 8px rgba(18, 59, 58, 0.22);
-        }
-        .aw-hs-beat-tab.is-active.is-bad {
-          background: var(--critical);
-          border-color: var(--critical);
-          box-shadow: 0 2px 8px rgba(207, 72, 61, 0.26);
-        }
-        .aw-hs-atlas-map {
-          position: relative;
-          height: clamp(255px, 38vh, 330px);
-          background: #eef0ea;
-          overflow: hidden;
-        }
-        .aw-hs-atlas-map > img {
-          position: absolute;
-          inset: 0;
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          object-position: center 48%;
-          opacity: 0.88;
-          display: block;
-        }
-        .aw-hs-atlas-map-scrim {
-          position: absolute;
-          inset: 0;
-          background: linear-gradient(125deg, rgba(245, 245, 240, 0.56) 0%, rgba(245, 245, 240, 0.16) 50%, rgba(245, 245, 240, 0.34) 100%);
-          pointer-events: none;
-        }
-        .aw-hs-atlas-svg {
-          position: absolute;
-          inset: 0;
-          width: 100%;
-          height: 100%;
-          display: block;
-        }
-        .aw-hs-atlas-badge-bl {
-          position: absolute;
-          left: 10px;
-          bottom: 9px;
-          z-index: 4;
-          padding: 3px 8px;
-          border-radius: 6px;
-          background: rgba(255, 255, 255, 0.9);
-          border: 1px solid var(--border);
-          font-size: 10.5px;
-          font-weight: 650;
-          color: var(--muted);
-          letter-spacing: 0.02em;
-          pointer-events: none;
-        }
-        .aw-hs-route-flow {
-          animation: aw-hs-dash 1.8s linear infinite;
-        }
-        .aw-hs-pulse-ring {
-          transform-box: fill-box;
-          transform-origin: center;
-          animation: aw-hs-ring 2.2s ease-out infinite;
-        }
-        .aw-hs-flood-pulse {
-          animation: aw-hs-flood-fade 2s ease-in-out infinite;
-        }
-        .aw-hs-amb-move {
-          transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
-        }
-        @keyframes aw-hs-dash {
-          from { stroke-dashoffset: 36; }
-          to { stroke-dashoffset: 0; }
-        }
-        @keyframes aw-hs-ring {
-          0% { opacity: 0.85; transform: scale(0.96); }
-          70% { opacity: 0.15; transform: scale(1.24); }
-          100% { opacity: 0; transform: scale(1.28); }
-        }
-        @keyframes aw-hs-flood-fade {
-          0%, 100% { opacity: 0.92; }
-          50% { opacity: 0.65; }
-        }
-        .aw-hs-atlas-window {
-          border-top: 1px solid var(--border);
-          background: #fcfcf9;
-        }
-        .aw-hs-atlas-window .ia-window-bar {
-          border: 0;
-          border-radius: 0;
-          box-shadow: none;
-          background: transparent;
-          padding: 9px 14px 8px;
-          gap: 6px;
-        }
-        .aw-hs-atlas-foot {
-          display: flex;
-          align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          padding: 8px 14px;
-          border-top: 1px solid var(--border-subtle);
-          background: var(--surface-subtle);
-          font-size: 12px;
-          color: #364a47;
-        }
-        .aw-hs-atlas-foot span {
-          min-width: 0;
-          line-height: 1.35;
-        }
-        .aw-hs-atlas-foot a {
-          white-space: nowrap;
-          font-weight: 650;
-          color: var(--forest);
-          font-size: 11.5px;
-          flex-shrink: 0;
-        }
-
-        /* ==================== COMPACT SCROLL STORY (260vh) ==================== */
-        .aw-hs-story {
-          position: relative;
-          height: 260vh;
-          z-index: 1;
-          border-bottom: 1px solid var(--border);
-        }
-        .aw-hs-sticky {
-          position: sticky;
-          top: 49px;
-          height: calc(100vh - 49px);
-          min-height: 520px;
-          overflow: hidden;
-          background: #eef0ea;
-        }
-        .aw-hs-layer {
-          position: absolute;
-          inset: 0;
-          overflow: hidden;
-          pointer-events: none;
-          clip-path: inset(0);
-        }
-        .aw-hs-photo {
-          width: 100%;
-          height: 100%;
-          object-fit: cover;
-          object-position: center 48%;
-          display: block;
-        }
-        .aw-hs-map-svg {
-          position: absolute;
-          inset: 0;
-          width: 100%;
-          height: 100%;
-          display: block;
-        }
-        .aw-hs-overlay {
-          position: relative;
-          z-index: 10;
-          height: 100%;
-          padding: 22px 32px 18px;
-          display: flex;
-          flex-direction: column;
-          justify-content: space-between;
-          pointer-events: none;
-        }
-        .aw-hs-top-row {
-          display: flex;
-          align-items: flex-start;
-          justify-content: space-between;
-          gap: 16px;
-        }
-        .aw-hs-copy {
-          pointer-events: auto;
-          max-width: 420px;
-          background: rgba(255, 255, 255, 0.93);
-          backdrop-filter: blur(8px);
-          border: 1px solid var(--border);
-          border-radius: 12px;
-          padding: 14px 16px;
-          box-shadow: 0 8px 24px rgba(18, 59, 58, 0.08);
-          display: flex;
-          flex-direction: column;
-          gap: 7px;
-        }
         .aw-hs-copy h2 {
           font-family: Georgia, 'Times New Roman', serif;
-          font-size: clamp(19px, 1.85vw, 24px);
+          font-size: clamp(18px, 1.75vw, 22px);
           line-height: 1.2;
           color: var(--forest);
         }
         .aw-hs-copy p {
-          font-size: 13px;
-          line-height: 1.45;
+          font-size: 12.5px;
+          line-height: 1.44;
           color: #2c403d;
         }
-        .aw-hs-stepper {
+
+        /* Live compact HUD pill floating quietly at top-center */
+        .aw-hs-hud-pill {
+          position: absolute;
+          top: 2px;
+          left: 50%;
+          transform: translateX(-50%);
+          z-index: 14;
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 6px 14px;
+          border-radius: 999px;
+          background: rgba(18, 59, 58, 0.9);
+          backdrop-filter: blur(10px);
+          border: 1px solid rgba(255, 255, 255, 0.22);
+          color: #ffffff;
+          font-size: 12px;
+          font-weight: 650;
+          letter-spacing: 0.01em;
+          white-space: nowrap;
+          box-shadow: 0 8px 24px rgba(18, 59, 58, 0.22);
+          pointer-events: none;
+          will-change: opacity;
+        }
+        .aw-hs-hud-pill.is-bad {
+          background: rgba(178, 49, 39, 0.94);
+          border-color: rgba(255, 220, 215, 0.45);
+        }
+        .aw-hs-hud-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 50%;
+          background: #34d399;
+          flex-shrink: 0;
+        }
+        .aw-hs-hud-pill.is-bad .aw-hs-hud-dot {
+          background: #fde68a;
+        }
+
+        /* Sleek Chapter Stepper */
+        .aw-hs-stepper-wrap {
           pointer-events: auto;
           display: flex;
           flex-direction: column;
-          gap: 5px;
-          background: rgba(255, 255, 255, 0.9);
-          backdrop-filter: blur(8px);
+          align-items: flex-end;
+          gap: 8px;
+          flex-shrink: 0;
+        }
+        .aw-hs-stepper {
+          display: flex;
+          flex-direction: column;
+          gap: 4px;
+          background: rgba(255, 255, 255, 0.92);
+          backdrop-filter: blur(10px);
           border: 1px solid var(--border);
-          border-radius: 10px;
+          border-radius: 11px;
           padding: 8px 10px;
-          box-shadow: 0 4px 16px rgba(18, 59, 58, 0.06);
+          box-shadow: 0 8px 24px rgba(18, 59, 58, 0.1);
         }
         .aw-hs-step-btn {
           border: 0;
           background: transparent;
           min-height: 24px;
-          padding: 2px 7px;
+          padding: 2px 8px;
           display: flex;
           align-items: center;
           gap: 7px;
           font-size: 11.5px;
+          font-weight: 600;
+          letter-spacing: 0.06em;
           color: var(--muted);
           border-radius: 6px;
           text-align: left;
+          cursor: pointer;
+        }
+        .aw-hs-step-btn:hover:not(.is-active) {
+          background: rgba(18, 59, 58, 0.06);
+          color: var(--forest);
         }
         .aw-hs-step-btn.is-active {
           color: var(--forest);
-          font-weight: 700;
+          font-weight: 750;
           background: #e6f1ec;
         }
         .aw-hs-step-dot {
@@ -906,6 +927,26 @@ export function HomeStory() {
         .aw-hs-step-btn.is-active .aw-hs-step-dot {
           background: var(--approved);
         }
+        .aw-hs-scroll-cue {
+          position: absolute;
+          left: 50%;
+          bottom: 22px;
+          transform: translateX(-50%);
+          z-index: 12;
+          padding: 6px 14px;
+          border-radius: 999px;
+          background: rgba(12, 32, 31, 0.62);
+          backdrop-filter: blur(8px);
+          border: 1px solid rgba(255, 255, 255, 0.25);
+          color: rgba(244, 249, 247, 0.95);
+          font-size: 11.5px;
+          font-weight: 650;
+          letter-spacing: 0.06em;
+          pointer-events: none;
+          white-space: nowrap;
+        }
+
+        /* Bottom WindowBar dock + Ending Card */
         .aw-hs-bottom {
           display: flex;
           align-items: flex-end;
@@ -914,17 +955,18 @@ export function HomeStory() {
           flex-wrap: wrap;
         }
         .aw-hs-window-dock {
-          pointer-events: auto;
           width: min(800px, 100%);
+          will-change: opacity, transform;
         }
         .aw-hs-ending-card {
           pointer-events: auto;
           background: rgba(255, 255, 255, 0.96);
+          backdrop-filter: blur(10px);
           border: 1px solid var(--forest);
           border-radius: 12px;
           padding: 14px 16px;
           max-width: 340px;
-          box-shadow: 0 10px 28px rgba(18, 59, 58, 0.14);
+          box-shadow: 0 12px 30px rgba(18, 59, 58, 0.16);
           display: flex;
           flex-direction: column;
           gap: 8px;
@@ -934,7 +976,83 @@ export function HomeStory() {
           font-size: 12px;
         }
 
-        /* Compact 4-card narrative summary for mobile / reduced-motion */
+        /* ==================== MOBILE / REDUCED-MOTION FALLBACK ==================== */
+        .aw-hs-mobile-hero {
+          display: none;
+          position: relative;
+          overflow: hidden;
+          border-bottom: 1px solid var(--border);
+          background: #0f2423;
+          padding: 36px 18px 28px;
+        }
+        .aw-hs-mobile-hero-bg {
+          position: absolute;
+          inset: 0;
+          pointer-events: none;
+        }
+        .aw-hs-mobile-hero-bg img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          object-position: center 46%;
+          filter: saturate(1.1) contrast(1.05);
+          display: block;
+        }
+        .aw-hs-mobile-hero-bg::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          background: linear-gradient(160deg, rgba(10, 26, 25, 0.78) 0%, rgba(12, 32, 31, 0.56) 60%, rgba(10, 26, 25, 0.74) 100%);
+        }
+        .aw-hs-mobile-hero-inner {
+          position: relative;
+          z-index: 2;
+          max-width: 720px;
+          margin: 0 auto;
+          display: flex;
+          flex-direction: column;
+          gap: 12px;
+        }
+        .aw-hs-mobile-hero h1 {
+          font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
+          font-size: clamp(28px, 6.2vw, 42px);
+          line-height: 1.08;
+          color: #ffffff;
+          letter-spacing: -0.02em;
+        }
+        .aw-hs-mobile-hero p {
+          font-size: 14.5px;
+          line-height: 1.48;
+          color: rgba(244, 249, 247, 0.94);
+          max-width: 48ch;
+        }
+        .aw-hs-mobile-map-card {
+          margin-top: 8px;
+          border-radius: 12px;
+          overflow: hidden;
+          border: 1px solid rgba(255, 255, 255, 0.28);
+          background: #eef0ea;
+          box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+        }
+        .aw-hs-mobile-map-frame {
+          position: relative;
+          height: clamp(190px, 44vw, 270px);
+          overflow: hidden;
+        }
+        .aw-hs-mobile-map-frame img {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+          filter: saturate(1.14) contrast(1.06);
+          display: block;
+        }
+        .aw-hs-mobile-map-frame svg {
+          position: absolute;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          display: block;
+        }
         .aw-hs-mobile-chapters {
           display: none;
           padding: 18px 16px 6px;
@@ -961,22 +1079,21 @@ export function HomeStory() {
           border-top: 1px solid var(--border);
         }
 
-        /* ==================== RESPONSIVE & REDUCED MOTION ==================== */
-        @media (max-width: 1040px) {
-          .aw-hs-hero-inner {
-            grid-template-columns: 1fr;
-            gap: 20px;
-          }
-          .aw-hs-hero-copy {
-            max-width: 680px;
-          }
-          .aw-hs-proof-strip {
-            max-width: 520px;
+        @media (max-width: 1120px) {
+          .aw-hs-hud-pill {
+            top: auto;
+            bottom: 92px;
+            left: auto;
+            right: 24px;
+            transform: none;
           }
         }
         @media (max-width: 820px), (prefers-reduced-motion: reduce) {
           .aw-hs-story {
             display: none;
+          }
+          .aw-hs-mobile-hero {
+            display: block;
           }
           .aw-hs-mobile-chapters {
             display: block;
@@ -992,18 +1109,15 @@ export function HomeStory() {
           .aw-hs-nav-cta {
             font-size: 12.5px;
           }
-          .aw-hs-atlas-foot a {
-            display: none;
-          }
         }
         @media (prefers-reduced-motion: reduce) {
           .aw-hs-route-flow,
-          .aw-hs-pulse-ring,
-          .aw-hs-flood-pulse {
+          .aw-hs-beacon-red,
+          .aw-hs-beacon-blue,
+          .aw-hs-water-ripple,
+          .aw-hs-flood-pulse,
+          .aw-hs-pulse-ring {
             animation: none !important;
-          }
-          .aw-hs-amb-move {
-            transition: none !important;
           }
         }
         @media (max-width: 600px) {
@@ -1029,55 +1143,9 @@ export function HomeStory() {
             padding: 4px 11px;
             font-size: 12.5px;
           }
-          .aw-hs-hero {
-            padding: 16px 14px 18px;
-          }
-          .aw-hs-hero-copy {
-            gap: 10px;
-          }
-          .aw-hs-hero-copy h1 {
-            font-size: 27px;
-            line-height: 1.1;
-          }
-          .aw-hs-hero-lead {
-            font-size: 14px;
-          }
-          .aw-hs-actions a {
+          .aw-hs-mobile-hero .aw-hs-actions a {
             flex: 1 1 auto;
-          }
-          .aw-hs-proof-strip {
-            display: none;
-          }
-          .aw-hs-atlas-head {
-            padding: 9px 10px;
-            gap: 8px;
-          }
-          .aw-hs-beat-tabs {
-            width: 100%;
-            display: grid;
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 5px;
-          }
-          .aw-hs-beat-tab {
             text-align: center;
-            padding: 4px 6px;
-            font-size: 11px;
-            overflow: hidden;
-            text-overflow: ellipsis;
-          }
-          .aw-hs-atlas-map {
-            height: clamp(190px, 50vw, 240px);
-          }
-          .aw-hs-atlas-window .ia-window-bar {
-            padding: 8px 10px 7px;
-          }
-          .aw-hs-atlas-window .ia-step-strip {
-            gap: 7px;
-            font-size: 10.5px;
-          }
-          .aw-hs-atlas-foot {
-            padding: 7px 10px;
-            font-size: 11.5px;
           }
         }
         @media (max-width: 360px) {
@@ -1092,9 +1160,6 @@ export function HomeStory() {
           .aw-hs-nav-cta {
             padding: 4px 9px;
             font-size: 12px;
-          }
-          .aw-hs-beat-tab {
-            font-size: 10.5px;
           }
         }
       `}</style>
@@ -1118,90 +1183,77 @@ export function HomeStory() {
         </a>
       </header>
 
-      {/* Above-the-fold signature interactive Ivory Atlas Hero Showcase */}
-      <section className="aw-hs-hero" aria-label="Arrival Window corridor showcase">
-        <div className="aw-hs-hero-backdrop" aria-hidden="true">
-          <img src="/assets/mumbai-aerial-hero.webp" alt="" />
-        </div>
-
-        <div className="aw-hs-hero-inner">
-          <div className="aw-hs-hero-copy">
-            <span className="aw-hs-kicker">
-              <span className="aw-hs-kicker-dot" aria-hidden="true" />
-              <span>SYNTHETIC DEMO · MUMBAI CORRIDOR</span>
-            </span>
-            <h1>The right hospital. Ready when you arrive.</h1>
-            <p className="aw-hs-hero-lead">
-              Emergency coordination that connects clinical needs, hospital readiness and changing roads.
-            </p>
-            <div className="aw-hs-actions">
-              <a className="ia-btn-primary" href="?role=dispatch&director=1&split=1">
-                Run the 75-second demo
-              </a>
-              <a className="ia-btn-secondary" href="#seats">
-                Choose a workspace
-              </a>
-            </div>
-            <div className="aw-hs-proof-strip" aria-label="Key coordination guarantees">
-              <div className="aw-hs-proof-item">
-                <strong>Hard gates</strong>
-                <span>Unknown never passes</span>
-              </div>
-              <div className="aw-hs-proof-item">
-                <strong>+3 → −5 → +7</strong>
-                <span>Signed arrival window</span>
-              </div>
-              <div className="aw-hs-proof-item">
-                <strong>0 silent reroutes</strong>
-                <span>Human-approved diversion</span>
-              </div>
-            </div>
+      {/* ==================== DESKTOP CINEMATIC HERO + ZOOM-DESCENT + AMBULANCE SCENE ==================== */}
+      <section
+        id="story"
+        ref={storyRef}
+        className="aw-hs-story"
+        aria-label="Aerial Mumbai zoom-descent and corridor story"
+      >
+        <div className="aw-hs-sticky">
+          {/* Layer 1: Full-bleed crisp aerial Mumbai hero photo */}
+          <div
+            className="aw-hs-aerial-layer"
+            style={{
+              opacity: aerialOpacity,
+              transform: `scale(${aerialScale.toFixed(4)})`,
+            }}
+            aria-hidden={aerialOpacity < 0.05}
+          >
+            <img src="/assets/mumbai-aerial-hero.webp" alt="Aerial view of Mumbai corridor" />
+            <div className="aw-hs-aerial-scrim" />
           </div>
 
-          {/* Live playable 4-beat Ivory Transit Atlas corridor card */}
-          <div className="aw-hs-atlas-card" role="region" aria-label="Interactive Kurla to Sion and Chembur scenario">
-            <div className="aw-hs-atlas-head">
-              <div className="aw-hs-atlas-meta">
-                <strong>Illustrative Mumbai corridor</strong>
-                <span>Kurla → Sion → Chembur</span>
-              </div>
-              <div className="aw-hs-beat-tabs" role="tablist" aria-label="Scenario beats">
-                {HERO_BEATS.map((beat) => {
-                  const isActive = beat.id === activeBeat.id
-                  return (
-                    <button
-                      key={beat.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      className={
-                        'aw-hs-beat-tab' +
-                        (isActive ? ' is-active' : '') +
-                        (beat.tone === 'bad' && isActive ? ' is-bad' : '')
-                      }
-                      onClick={() => setActiveBeatId(beat.id)}
-                    >
-                      {beat.pill}
-                    </button>
-                  )
-                })}
-              </div>
+          {/* Layer 2: Soft atmospheric white cloud wisps parting outward */}
+          {cloudOpacity > 0.01 && (
+            <div className="aw-hs-clouds" aria-hidden="true" style={{ opacity: cloudOpacity }}>
+              <div
+                className="aw-hs-cloud aw-hs-cloud-left"
+                style={{ transform: `translate3d(${(-cloudSpread * 38).toFixed(2)}%, 0, 0) scale(${(1 + cloudSpread * 0.16).toFixed(3)})` }}
+              />
+              <div
+                className="aw-hs-cloud aw-hs-cloud-right"
+                style={{ transform: `translate3d(${(cloudSpread * 38).toFixed(2)}%, 0, 0) scale(${(1 + cloudSpread * 0.16).toFixed(3)})` }}
+              />
+              <div
+                className="aw-hs-cloud aw-hs-cloud-bottom"
+                style={{ transform: `translate3d(0, ${(cloudSpread * 34).toFixed(2)}%, 0)` }}
+              />
             </div>
+          )}
+          {bloomOpacity > 0.005 && (
+            <div className="aw-hs-bloom" aria-hidden="true" style={{ opacity: bloomOpacity }} />
+          )}
 
-            <div className="aw-hs-atlas-map">
-              <img src="/assets/mumbai-ivory-map.webp" alt="" aria-hidden="true" />
-              <div className="aw-hs-atlas-map-scrim" aria-hidden="true" />
+          {/* Layer 3: Vivid Ivory Mumbai Corridor Relief Map + Camera-Locked SVG */}
+          <div
+            className="aw-hs-map-stage"
+            style={{ opacity: crossfadeT }}
+            aria-hidden={crossfadeT < 0.05}
+          >
+            <div
+              className="aw-hs-camera"
+              style={{
+                transform: `translate3d(${camPanX.toFixed(2)}%, ${camPanY.toFixed(2)}%, 0) scale(${camScale.toFixed(4)})`,
+              }}
+            >
+              <img
+                src="/assets/mumbai-ivory-map.webp"
+                alt="Architectural ivory relief map of Mumbai corridor"
+                className="aw-hs-photo"
+              />
+              <div className="aw-hs-map-scrim" />
 
               <svg
-                viewBox="0 0 960 440"
+                viewBox="0 0 1200 680"
                 preserveAspectRatio="xMidYMid meet"
-                className="aw-hs-atlas-svg"
+                className="aw-hs-map-svg"
                 role="img"
-                aria-label="Illustrative Mumbai corridor from Kurla to B Sion and C Chembur"
+                aria-label="Simulated directed corridor from Kurla to B Sion and C Chembur"
               >
                 <defs>
                   <pattern
-                    id="aw-hs-hero-flood-hatch"
+                    id="aw-hs-story-flood-hatch"
                     width="12"
                     height="12"
                     patternTransform="rotate(45 0 0)"
@@ -1209,71 +1261,97 @@ export function HomeStory() {
                   >
                     <line x1="0" y1="0" x2="0" y2="12" stroke="#CF483D" strokeWidth="4" />
                   </pattern>
-                  <filter id="aw-hs-hero-pin-shadow" x="-30%" y="-30%" width="160%" height="160%">
-                    <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#123B3A" floodOpacity="0.18" />
+                  <filter id="aw-hs-story-pin-shadow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#123B3A" floodOpacity="0.2" />
                   </filter>
+                  <filter id="aw-hs-wake-glow" x="-20%" y="-20%" width="140%" height="140%">
+                    <feGaussianBlur stdDeviation="4" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                  <radialGradient id="aw-hs-beacon-red-grad">
+                    <stop offset="0%" stopColor="#FF3B30" stopOpacity="0.95" />
+                    <stop offset="45%" stopColor="#FF453A" stopOpacity="0.48" />
+                    <stop offset="100%" stopColor="#FF3B30" stopOpacity="0" />
+                  </radialGradient>
+                  <radialGradient id="aw-hs-beacon-blue-grad">
+                    <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.95" />
+                    <stop offset="45%" stopColor="#0EA5E9" stopOpacity="0.48" />
+                    <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+                  </radialGradient>
+                  <linearGradient id="aw-hs-headlight-grad" x1="0%" y1="50%" x2="100%" y2="50%">
+                    <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.68" />
+                    <stop offset="45%" stopColor="#FDE68A" stopOpacity="0.28" />
+                    <stop offset="100%" stopColor="#FFFBEB" stopOpacity="0" />
+                  </linearGradient>
+                  <radialGradient id="aw-hs-ground-shadow">
+                    <stop offset="0%" stopColor="#0D2827" stopOpacity="0.34" />
+                    <stop offset="65%" stopColor="#0D2827" stopOpacity="0.14" />
+                    <stop offset="100%" stopColor="#0D2827" stopOpacity="0" />
+                  </radialGradient>
                 </defs>
 
-                {/* Base corridor network */}
+                {/* Base corridor network (curved) */}
                 <path
-                  d={`M${HERO_NODES.K.x} ${HERO_NODES.K.y} L${HERO_NODES.J.x} ${HERO_NODES.J.y} L${HERO_NODES.B.x} ${HERO_NODES.B.y}`}
+                  d={quadD(CURVES.KJ)}
                   fill="none"
-                  stroke="#94A8A1"
-                  strokeWidth="5"
+                  stroke="#879C95"
+                  strokeWidth="5.5"
                   strokeLinecap="round"
                 />
                 <path
-                  d={`M${HERO_NODES.J.x} ${HERO_NODES.J.y} L${HERO_NODES.L.x} ${HERO_NODES.L.y} L${HERO_NODES.B.x} ${HERO_NODES.B.y}`}
+                  d={quadD(CURVES.JB)}
                   fill="none"
-                  stroke="#A8B8B2"
+                  stroke="#879C95"
+                  strokeWidth="5.5"
+                  strokeLinecap="round"
+                />
+                <path
+                  d={quadD(CURVES.JLB)}
+                  fill="none"
+                  stroke="#A0B1AB"
                   strokeWidth="3.5"
                   strokeLinecap="round"
                 />
                 <path
-                  d={`M${HERO_NODES.J.x} ${HERO_NODES.J.y} L${HERO_NODES.C.x} ${HERO_NODES.C.y}`}
+                  d={quadD(CURVES.JC)}
                   fill="none"
-                  stroke="#94A8A1"
-                  strokeWidth="5"
+                  stroke="#879C95"
+                  strokeWidth="5.5"
                   strokeLinecap="round"
                 />
                 <path
-                  d={`M${HERO_NODES.K.x} ${HERO_NODES.K.y} L${HERO_NODES.A.x} ${HERO_NODES.A.y}`}
+                  d={quadD(CURVES.KA)}
                   fill="none"
-                  stroke="#B8C4BF"
-                  strokeWidth="3"
+                  stroke="#B3C0BB"
+                  strokeWidth="3.5"
                   strokeDasharray="6 6"
                 />
                 <path
-                  d={`M${HERO_NODES.J.x} ${HERO_NODES.J.y} L${HERO_NODES.A.x} ${HERO_NODES.A.y}`}
+                  d={quadD(CURVES.JA)}
                   fill="none"
-                  stroke="#B8C4BF"
-                  strokeWidth="3"
+                  stroke="#B3C0BB"
+                  strokeWidth="3.5"
                   strokeDasharray="6 6"
                 />
 
-                {/* Active green route (with subtle live dash flow) */}
+                {/* Active green planned corridor */}
                 <path
-                  d={
-                    activeBeat.activeTarget === 'C'
-                      ? `M${HERO_NODES.K.x} ${HERO_NODES.K.y} L${HERO_NODES.J.x} ${HERO_NODES.J.y} L${HERO_NODES.C.x} ${HERO_NODES.C.y}`
-                      : `M${HERO_NODES.K.x} ${HERO_NODES.K.y} L${HERO_NODES.J.x} ${HERO_NODES.J.y} L${HERO_NODES.B.x} ${HERO_NODES.B.y}`
-                  }
+                  d={showC ? `${quadD(CURVES.KJ)} Q632 438 ${MAP_NODES.C.x} ${MAP_NODES.C.y}` : `${quadD(CURVES.KJ)} Q736 356 ${MAP_NODES.B.x} ${MAP_NODES.B.y}`}
                   fill="none"
-                  stroke={activeBeat.tone === 'bad' ? '#B7791F' : '#237B57'}
-                  strokeWidth="8.5"
+                  stroke={ill.stage === 'reconfirm' ? '#B7791F' : '#237B57'}
+                  strokeWidth="9.5"
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  opacity={activeBeat.tone === 'bad' ? '0.42' : '0.92'}
+                  opacity={ill.stage === 'reconfirm' ? 0.38 : 0.88}
                 />
-                {activeBeat.tone !== 'bad' && (
+                {ill.stage !== 'reconfirm' && (
                   <path
-                    d={
-                      activeBeat.activeTarget === 'C'
-                        ? `M${HERO_NODES.K.x} ${HERO_NODES.K.y} L${HERO_NODES.J.x} ${HERO_NODES.J.y} L${HERO_NODES.C.x} ${HERO_NODES.C.y}`
-                        : `M${HERO_NODES.K.x} ${HERO_NODES.K.y} L${HERO_NODES.J.x} ${HERO_NODES.J.y} L${HERO_NODES.B.x} ${HERO_NODES.B.y}`
-                    }
+                    d={showC ? `${quadD(CURVES.KJ)} Q632 438 ${MAP_NODES.C.x} ${MAP_NODES.C.y}` : `${quadD(CURVES.KJ)} Q736 356 ${MAP_NODES.B.x} ${MAP_NODES.B.y}`}
                     fill="none"
-                    stroke="#D9F2E6"
+                    stroke="#D9F9EC"
                     strokeWidth="2.8"
                     strokeLinecap="round"
                     strokeDasharray="10 26"
@@ -1282,400 +1360,90 @@ export function HomeStory() {
                 )}
 
                 {/* Backup slate dashed route to C when B is targeted */}
-                {activeBeat.activeTarget === 'B' && (
+                {!showC && (
                   <path
-                    d={`M${HERO_NODES.J.x} ${HERO_NODES.J.y} L${HERO_NODES.C.x} ${HERO_NODES.C.y}`}
+                    d={quadD(CURVES.JC)}
                     fill="none"
-                    stroke="#6B7F94"
-                    strokeWidth="5"
-                    strokeDasharray="10 8"
+                    stroke="#5B7085"
+                    strokeWidth="5.5"
+                    strokeDasharray="11 9"
                     strokeLinecap="round"
+                    opacity="0.88"
                   />
                 )}
 
-                {/* Flood closure hatch band & pulsing badge on J -> B */}
-                {activeBeat.showFlood && (
+                {/* Subtle glowing emerald wake trail drawn behind the ambulance */}
+                {wakeKJ > 0.01 && (
+                  <path
+                    d={quadD(CURVES.KJ)}
+                    fill="none"
+                    stroke="#34D399"
+                    strokeWidth="6.5"
+                    strokeLinecap="round"
+                    pathLength={100}
+                    strokeDasharray={kjWakeDash}
+                    strokeDashoffset={0}
+                    filter="url(#aw-hs-wake-glow)"
+                    opacity="0.92"
+                  />
+                )}
+                {wakeJC > 0.01 && (
+                  <path
+                    d={quadD(CURVES.JC)}
+                    fill="none"
+                    stroke="#34D399"
+                    strokeWidth="7"
+                    strokeLinecap="round"
+                    pathLength={100}
+                    strokeDasharray={jcWakeDash}
+                    filter="url(#aw-hs-wake-glow)"
+                    opacity="0.95"
+                  />
+                )}
+
+                {/* Flood closure red-hatched band + animated concentric water ripples on J -> B */}
+                {showFlood && (
                   <g className="aw-hs-flood-pulse">
-                    <line
-                      x1={HERO_NODES.J.x + 20}
-                      y1={HERO_NODES.J.y - 2}
-                      x2={HERO_NODES.B.x - 22}
-                      y2={HERO_NODES.B.y + 2}
-                      stroke="url(#aw-hs-hero-flood-hatch)"
-                      strokeWidth="24"
+                    <path
+                      d={quadD(CURVES.JB)}
+                      fill="none"
+                      stroke="url(#aw-hs-story-flood-hatch)"
+                      strokeWidth="28"
                       opacity="0.52"
                       strokeLinecap="round"
                     />
-                    <line
-                      x1={HERO_NODES.J.x}
-                      y1={HERO_NODES.J.y}
-                      x2={HERO_NODES.B.x}
-                      y2={HERO_NODES.B.y}
-                      stroke="#CF483D"
-                      strokeWidth="6.5"
-                      strokeDasharray="10 8"
-                      strokeLinecap="round"
-                    />
-                    <g transform="translate(596 212)" filter="url(#aw-hs-hero-pin-shadow)">
-                      <rect x="-74" y="-16" width="148" height="32" rx="8" fill="#CF483D" />
-                      <text
-                        y="5"
-                        textAnchor="middle"
-                        fontSize="13.5"
-                        fontWeight="700"
-                        fill="#FFFFFF"
-                        letterSpacing="0.04em"
-                      >
-                        FLOODED · 17:04
-                      </text>
-                    </g>
-                  </g>
-                )}
-
-                {/* Junction nodes */}
-                <g transform={`translate(${HERO_NODES.K.x} ${HERO_NODES.K.y})`}>
-                  <circle r="10" fill="#FFFFFF" stroke="#263331" strokeWidth="3.8" />
-                  <text
-                    y="38"
-                    textAnchor="middle"
-                    fontSize="15.5"
-                    fontWeight="700"
-                    fill="#263331"
-                    stroke="#F5F5F0"
-                    strokeWidth="5"
-                    paintOrder="stroke"
-                  >
-                    {HERO_NODES.K.label}
-                  </text>
-                </g>
-                <g transform={`translate(${HERO_NODES.J.x} ${HERO_NODES.J.y})`}>
-                  <circle r="10" fill="#FFFFFF" stroke="#263331" strokeWidth="3.8" />
-                  <text
-                    y="46"
-                    textAnchor="middle"
-                    fontSize="15"
-                    fontWeight="700"
-                    fill="#263331"
-                    stroke="#F5F5F0"
-                    strokeWidth="5"
-                    paintOrder="stroke"
-                  >
-                    {HERO_NODES.J.label}
-                  </text>
-                </g>
-                <g transform={`translate(${HERO_NODES.L.x} ${HERO_NODES.L.y})`}>
-                  <circle r="8" fill="#FFFFFF" stroke="#526461" strokeWidth="3" />
-                  <text
-                    y="-19"
-                    textAnchor="middle"
-                    fontSize="13.5"
-                    fontWeight="650"
-                    fill="#405366"
-                    stroke="#F5F5F0"
-                    strokeWidth="4.5"
-                    paintOrder="stroke"
-                  >
-                    {HERO_NODES.L.label}
-                  </text>
-                </g>
-
-                {/* Facility A · BKC (excluded, no slot) */}
-                <g transform={`translate(${HERO_NODES.A.x} ${HERO_NODES.A.y})`} filter="url(#aw-hs-hero-pin-shadow)">
-                  <circle r="18" fill="#FFFFFF" stroke="#CF483D" strokeWidth="4.5" />
-                  <text y="5.5" textAnchor="middle" fontSize="15" fontWeight="700" fill="#263331">
-                    A
-                  </text>
-                  <g transform="translate(0 -42)">
-                    <rect x="-78" y="-15" width="156" height="30" rx="15" fill="#FFFFFF" stroke="#E8B5B0" strokeWidth="2" />
-                    <text y="4.5" textAnchor="middle" fontSize="13" fontWeight="700" fill="#CF483D">
-                      A · BKC · no slot
-                    </text>
-                  </g>
-                </g>
-
-                {/* Facility B · Sion */}
-                <g transform={`translate(${HERO_NODES.B.x} ${HERO_NODES.B.y})`} filter="url(#aw-hs-hero-pin-shadow)">
-                  {activeBeat.activeTarget === 'B' && (
-                    <circle
-                      r="30"
+                    <path
+                      d={quadD(CURVES.JB)}
                       fill="none"
-                      stroke={activeBeat.tone === 'bad' ? '#CF483D' : '#237B57'}
-                      strokeWidth="3"
-                      className="aw-hs-pulse-ring"
-                    />
-                  )}
-                  <circle
-                    r="21"
-                    fill={activeBeat.activeTarget === 'C' ? '#FFFFFF' : '#123B3A'}
-                    stroke={activeBeat.showFlood ? '#CF483D' : '#237B57'}
-                    strokeWidth="4.8"
-                  />
-                  <text
-                    y="5.5"
-                    textAnchor="middle"
-                    fontSize="15.5"
-                    fontWeight="700"
-                    fill={activeBeat.activeTarget === 'C' ? '#263331' : '#FFFFFF'}
-                  >
-                    B
-                  </text>
-                  <g transform="translate(0 -46)">
-                    <rect
-                      x="-83"
-                      y="-15"
-                      width="166"
-                      height="30"
-                      rx="15"
-                      fill="#FFFFFF"
-                      stroke={activeBeat.showFlood ? '#E8B5B0' : '#B9D6C9'}
-                      strokeWidth="2"
-                    />
-                    <text
-                      y="4.5"
-                      textAnchor="middle"
-                      fontSize="13"
-                      fontWeight="700"
-                      fill={activeBeat.showFlood ? '#CF483D' : '#123B3A'}
-                    >
-                      {activeBeat.bLabel}
-                    </text>
-                  </g>
-                </g>
-
-                {/* Facility C · Chembur */}
-                <g transform={`translate(${HERO_NODES.C.x} ${HERO_NODES.C.y})`} filter="url(#aw-hs-hero-pin-shadow)">
-                  {activeBeat.activeTarget === 'C' && (
-                    <circle r="30" fill="none" stroke="#237B57" strokeWidth="3" className="aw-hs-pulse-ring" />
-                  )}
-                  <circle
-                    r="21"
-                    fill={activeBeat.activeTarget === 'C' ? '#123B3A' : '#FFFFFF'}
-                    stroke={activeBeat.activeTarget === 'C' ? '#237B57' : '#6B7F94'}
-                    strokeWidth="4.8"
-                  />
-                  <text
-                    y="5.5"
-                    textAnchor="middle"
-                    fontSize="15.5"
-                    fontWeight="700"
-                    fill={activeBeat.activeTarget === 'C' ? '#FFFFFF' : '#263331'}
-                  >
-                    C
-                  </text>
-                  <g transform="translate(0 44)">
-                    <rect
-                      x="-90"
-                      y="-15"
-                      width="180"
-                      height="30"
-                      rx="15"
-                      fill="#FFFFFF"
-                      stroke={activeBeat.activeTarget === 'C' ? '#237B57' : '#CBD5DC'}
-                      strokeWidth="2"
-                    />
-                    <text
-                      y="4.5"
-                      textAnchor="middle"
-                      fontSize="13"
-                      fontWeight="700"
-                      fill={activeBeat.activeTarget === 'C' ? '#237B57' : '#405366'}
-                    >
-                      {activeBeat.cLabel}
-                    </text>
-                  </g>
-                </g>
-
-                {/* Transparent isometric ambulance gliding cleanly between beats */}
-                <g
-                  className="aw-hs-amb-move"
-                  style={{ transform: `translate(${activeBeat.ambX}px, ${activeBeat.ambY}px)` }}
-                >
-                  <ellipse cx="0" cy="14" rx="28" ry="10" fill="#123B3A" opacity="0.18" />
-                  <image
-                    href="/assets/ambulance-iso.png"
-                    x="-40"
-                    y="-46"
-                    width="80"
-                    height="66"
-                    preserveAspectRatio="xMidYMid meet"
-                  />
-                </g>
-              </svg>
-
-              <span className="aw-hs-atlas-badge-bl">Synthetic demo</span>
-            </div>
-
-            {/* Live compact illustrative WindowBar docked inside card */}
-            <div className="aw-hs-atlas-window">
-              <WindowBar
-                compact
-                illustrative
-                now={activeBeat.now}
-                destination={activeBeat.destination}
-                journey={activeBeat.journey}
-                earliest={activeBeat.earliest}
-                latest={activeBeat.latest}
-                windowState={activeBeat.windowState}
-                options={activeBeat.options}
-                alert={activeBeat.alert}
-              />
-            </div>
-
-            <div className="aw-hs-atlas-foot">
-              <span>
-                <strong style={{ color: 'var(--forest)' }}>{activeBeat.kicker}:</strong> {activeBeat.summary}
-              </span>
-              <a href="#story">Scroll story ↓</a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Sleek compact scroll-driven deep-dive (desktop + motion enabled, 260vh) */}
-      <section
-        id="story"
-        ref={storyRef}
-        className="aw-hs-story"
-        aria-label="Mumbai corridor scroll walkthrough"
-      >
-        <div className="aw-hs-sticky">
-          <div className="aw-hs-layer">
-            <img
-              src="/assets/mumbai-ivory-map.webp"
-              alt="Architectural ivory relief map of Mumbai corridor"
-              className="aw-hs-photo"
-              style={{ opacity: 0.9 }}
-            />
-            <div
-              style={{
-                position: 'absolute',
-                inset: 0,
-                background:
-                  'linear-gradient(125deg, rgba(245, 245, 240, 0.72) 0%, rgba(245, 245, 240, 0.14) 48%, rgba(245, 245, 240, 0.28) 100%)',
-              }}
-            />
-
-            <svg
-              viewBox="0 0 1200 680"
-              preserveAspectRatio="xMidYMid meet"
-              className="aw-hs-map-svg"
-              role="img"
-              aria-label="Simulated directed corridor from Kurla to B Sion and C Chembur"
-            >
-              <defs>
-                <pattern
-                  id="aw-hs-story-flood-hatch"
-                  width="12"
-                  height="12"
-                  patternTransform="rotate(45 0 0)"
-                  patternUnits="userSpaceOnUse"
-                >
-                  <line x1="0" y1="0" x2="0" y2="12" stroke="#CF483D" strokeWidth="4" />
-                </pattern>
-                <filter id="aw-hs-story-pin-shadow" x="-30%" y="-30%" width="160%" height="160%">
-                  <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#123B3A" floodOpacity="0.18" />
-                </filter>
-              </defs>
-
-              <g>
-                {/* Base corridor network */}
-                <path
-                  d={`M${MAP_NODES.K.x} ${MAP_NODES.K.y} L${MAP_NODES.J.x} ${MAP_NODES.J.y} L${MAP_NODES.B.x} ${MAP_NODES.B.y}`}
-                  fill="none"
-                  stroke="#94A8A1"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M${MAP_NODES.J.x} ${MAP_NODES.J.y} L${MAP_NODES.L.x} ${MAP_NODES.L.y} L${MAP_NODES.B.x} ${MAP_NODES.B.y}`}
-                  fill="none"
-                  stroke="#A8B8B2"
-                  strokeWidth="3.5"
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M${MAP_NODES.J.x} ${MAP_NODES.J.y} L${MAP_NODES.C.x} ${MAP_NODES.C.y}`}
-                  fill="none"
-                  stroke="#94A8A1"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                />
-                <path
-                  d={`M${MAP_NODES.K.x} ${MAP_NODES.K.y} L${MAP_NODES.A.x} ${MAP_NODES.A.y}`}
-                  fill="none"
-                  stroke="#B8C4BF"
-                  strokeWidth="3.5"
-                  strokeDasharray="6 6"
-                />
-                <path
-                  d={`M${MAP_NODES.J.x} ${MAP_NODES.J.y} L${MAP_NODES.A.x} ${MAP_NODES.A.y}`}
-                  fill="none"
-                  stroke="#B8C4BF"
-                  strokeWidth="3.5"
-                  strokeDasharray="6 6"
-                />
-
-                {/* Active green route */}
-                <path
-                  d={
-                    showC
-                      ? `M${MAP_NODES.K.x} ${MAP_NODES.K.y} L${MAP_NODES.J.x} ${MAP_NODES.J.y} L${MAP_NODES.C.x} ${MAP_NODES.C.y}`
-                      : `M${MAP_NODES.K.x} ${MAP_NODES.K.y} L${MAP_NODES.J.x} ${MAP_NODES.J.y} L${MAP_NODES.B.x} ${MAP_NODES.B.y}`
-                  }
-                  fill="none"
-                  stroke="#237B57"
-                  strokeWidth="9"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  pathLength={100}
-                  strokeDasharray="100"
-                  strokeDashoffset={100 - routeDraw * 100}
-                />
-
-                {/* Alternate slate backup preview when B is active */}
-                {!showC && (
-                  <path
-                    d={`M${MAP_NODES.J.x} ${MAP_NODES.J.y} L${MAP_NODES.C.x} ${MAP_NODES.C.y}`}
-                    fill="none"
-                    stroke="#6B7F94"
-                    strokeWidth="5.5"
-                    strokeDasharray="12 9"
-                    strokeLinecap="round"
-                  />
-                )}
-
-                {/* Flood closure red hatch band on J -> B */}
-                {showFlood && (
-                  <g>
-                    <line
-                      x1={MAP_NODES.J.x + 18}
-                      y1={MAP_NODES.J.y - 2}
-                      x2={MAP_NODES.B.x - 18}
-                      y2={MAP_NODES.B.y + 2}
-                      stroke="url(#aw-hs-story-flood-hatch)"
-                      strokeWidth="26"
-                      opacity="0.48"
-                      strokeLinecap="round"
-                    />
-                    <line
-                      x1={MAP_NODES.J.x}
-                      y1={MAP_NODES.J.y}
-                      x2={MAP_NODES.B.x}
-                      y2={MAP_NODES.B.y}
                       stroke="#CF483D"
                       strokeWidth="7"
-                      strokeDasharray="11 9"
+                      strokeDasharray="12 8"
                       strokeLinecap="round"
                     />
-                    <g transform="translate(740 312)" filter="url(#aw-hs-story-pin-shadow)">
-                      <rect x="-78" y="-17" width="156" height="34" rx="8" fill="#CF483D" />
+                    {/* Concentric animated water ripple rings */}
+                    <g transform={`translate(${floodRipple1.x} ${floodRipple1.y})`}>
+                      <circle r="22" fill="none" stroke="#38BDF8" strokeWidth="2.8" className="aw-hs-water-ripple" />
+                      <circle r="22" fill="none" stroke="#0284C7" strokeWidth="2.2" className="aw-hs-water-ripple aw-hs-water-ripple-delay" />
+                    </g>
+                    <g transform={`translate(${floodMid.x} ${floodMid.y})`}>
+                      <circle r="28" fill="none" stroke="#38BDF8" strokeWidth="3.2" className="aw-hs-water-ripple" />
+                      <circle r="28" fill="none" stroke="#0EA5E9" strokeWidth="2.4" className="aw-hs-water-ripple aw-hs-water-ripple-delay" />
+                      <circle r="28" fill="none" stroke="#CF483D" strokeWidth="2" className="aw-hs-water-ripple aw-hs-water-ripple-delay2" />
+                    </g>
+                    <g transform={`translate(${floodRipple2.x} ${floodRipple2.y})`}>
+                      <circle r="20" fill="none" stroke="#38BDF8" strokeWidth="2.5" className="aw-hs-water-ripple aw-hs-water-ripple-delay" />
+                    </g>
+
+                    {/* Pulsing FLOODED · 17:04 badge */}
+                    <g transform={`translate(${floodMid.x} ${floodMid.y - 38})`} filter="url(#aw-hs-story-pin-shadow)">
+                      <rect x="-80" y="-17" width="160" height="34" rx="8" fill="#CF483D" />
                       <text
                         y="5"
                         textAnchor="middle"
                         fontSize="14"
-                        fontWeight="700"
+                        fontWeight="750"
                         fill="#FFFFFF"
-                        letterSpacing="0.04em"
+                        letterSpacing="0.045em"
                       >
                         FLOODED · 17:04
                       </text>
@@ -1687,12 +1455,12 @@ export function HomeStory() {
                 <g transform={`translate(${MAP_NODES.K.x} ${MAP_NODES.K.y})`}>
                   <circle r="11" fill="#FFFFFF" stroke="#263331" strokeWidth="4" />
                   <text
-                    x="-8"
+                    x="-10"
                     y="46"
                     textAnchor="middle"
                     fontSize="16"
                     fontWeight="700"
-                    fill="#263331"
+                    fill="#1D2D2B"
                     stroke="#F5F5F0"
                     strokeWidth="5"
                     paintOrder="stroke"
@@ -1709,7 +1477,7 @@ export function HomeStory() {
                     textAnchor="middle"
                     fontSize="16"
                     fontWeight="700"
-                    fill="#263331"
+                    fill="#1D2D2B"
                     stroke="#F5F5F0"
                     strokeWidth="5"
                     paintOrder="stroke"
@@ -1718,13 +1486,13 @@ export function HomeStory() {
                   </text>
                 </g>
                 <g transform={`translate(${MAP_NODES.L.x} ${MAP_NODES.L.y})`}>
-                  <circle r="11" fill="#FFFFFF" stroke="#263331" strokeWidth="4" />
+                  <circle r="10" fill="#FFFFFF" stroke="#455A56" strokeWidth="3.5" />
                   <text
                     y="-22"
                     textAnchor="middle"
-                    fontSize="16"
+                    fontSize="15"
                     fontWeight="700"
-                    fill="#263331"
+                    fill="#344B48"
                     stroke="#F5F5F0"
                     strokeWidth="5"
                     paintOrder="stroke"
@@ -1750,7 +1518,13 @@ export function HomeStory() {
                 {/* Facility B · Sion */}
                 <g transform={`translate(${MAP_NODES.B.x} ${MAP_NODES.B.y})`} filter="url(#aw-hs-story-pin-shadow)">
                   {!showC && (
-                    <circle r="31" fill="none" stroke="#237B57" strokeWidth="3" strokeDasharray="7 5" opacity="0.7" />
+                    <circle
+                      r="32"
+                      fill="none"
+                      stroke={showFlood ? '#CF483D' : '#237B57'}
+                      strokeWidth="3"
+                      className="aw-hs-pulse-ring"
+                    />
                   )}
                   <circle
                     r="22"
@@ -1768,8 +1542,23 @@ export function HomeStory() {
                     B
                   </text>
                   <g transform="translate(0 -46)">
-                    <rect x="-78" y="-16" width="156" height="32" rx="16" fill="#FFFFFF" stroke={showFlood ? '#E8B5B0' : '#B9D6C9'} strokeWidth="2" />
-                    <text y="5" textAnchor="middle" fontSize="13.5" fontWeight="700" fill={showFlood ? '#CF483D' : '#123B3A'}>
+                    <rect
+                      x="-80"
+                      y="-16"
+                      width="160"
+                      height="32"
+                      rx="16"
+                      fill="#FFFFFF"
+                      stroke={showFlood ? '#E8B5B0' : '#B9D6C9'}
+                      strokeWidth="2"
+                    />
+                    <text
+                      y="5"
+                      textAnchor="middle"
+                      fontSize="13.5"
+                      fontWeight="700"
+                      fill={showFlood ? '#CF483D' : '#123B3A'}
+                    >
                       {bPinLabel}
                     </text>
                   </g>
@@ -1778,12 +1567,12 @@ export function HomeStory() {
                 {/* Facility C · Chembur */}
                 <g transform={`translate(${MAP_NODES.C.x} ${MAP_NODES.C.y})`} filter="url(#aw-hs-story-pin-shadow)">
                   {showC && (
-                    <circle r="31" fill="none" stroke="#237B57" strokeWidth="3" strokeDasharray="7 5" opacity="0.7" />
+                    <circle r="32" fill="none" stroke="#237B57" strokeWidth="3" className="aw-hs-pulse-ring" />
                   )}
                   <circle
                     r="22"
                     fill={showC ? '#123B3A' : '#FFFFFF'}
-                    stroke={showC ? '#237B57' : '#6B7F94'}
+                    stroke={showC ? '#237B57' : '#5B7085'}
                     strokeWidth="5"
                   />
                   <text
@@ -1796,59 +1585,191 @@ export function HomeStory() {
                     C
                   </text>
                   <g transform="translate(0 44)">
-                    <rect x="-92" y="-16" width="184" height="32" rx="16" fill="#FFFFFF" stroke={showC ? '#237B57' : '#CBD5DC'} strokeWidth="2" />
-                    <text y="5" textAnchor="middle" fontSize="13.5" fontWeight="700" fill={showC ? '#237B57' : '#405366'}>
+                    <rect
+                      x="-92"
+                      y="-16"
+                      width="184"
+                      height="32"
+                      rx="16"
+                      fill="#FFFFFF"
+                      stroke={showC ? '#237B57' : '#CBD5DC'}
+                      strokeWidth="2"
+                    />
+                    <text
+                      y="5"
+                      textAnchor="middle"
+                      fontSize="13.5"
+                      fontWeight="700"
+                      fill={showC ? '#237B57' : '#405366'}
+                    >
                       {showC ? 'C · Chembur · +7m' : 'C · Chembur · 14–17m'}
                     </text>
                   </g>
                 </g>
 
-                {/* Transparent isometric ambulance gliding cleanly along the corridor */}
-                <g transform={`translate(${ambX} ${ambY})`}>
-                  <ellipse cx="0" cy="14" rx="30" ry="10" fill="#123B3A" opacity="0.18" />
+                {/* Movie-grade Ambulance Sprite: shadow, headlight beam, iso sprite, alternating beacons */}
+                <g transform={`translate(${ambPt.x.toFixed(1)} ${ambPt.y.toFixed(1)})`}>
+                  {/* Soft directional headlight beam cone ahead along travel tangent */}
+                  <g transform={`rotate(${ambAngle.toFixed(1)})`}>
+                    <polygon
+                      points="18,-6 108,-32 108,32 18,6"
+                      fill="url(#aw-hs-headlight-grad)"
+                    />
+                  </g>
+
+                  {/* Dynamic ground contact shadow */}
+                  <ellipse cx="0" cy="14" rx="34" ry="12" fill="url(#aw-hs-ground-shadow)" />
+
+                  {/* Isometric ambulance sprite */}
                   <image
                     href="/assets/ambulance-iso.png"
-                    x="-44"
-                    y="-50"
-                    width="88"
-                    height="72"
+                    x="-46"
+                    y="-52"
+                    width="92"
+                    height="76"
                     preserveAspectRatio="xMidYMid meet"
                   />
+
+                  {/* Alternating crimson & ice-blue emergency roof-bar beacon glow */}
+                  <circle
+                    cx="-8"
+                    cy="-32"
+                    r="20"
+                    fill="url(#aw-hs-beacon-red-grad)"
+                    className="aw-hs-beacon-red"
+                  />
+                  <circle
+                    cx="9"
+                    cy="-30"
+                    r="20"
+                    fill="url(#aw-hs-beacon-blue-grad)"
+                    className="aw-hs-beacon-blue"
+                  />
                 </g>
-              </g>
-            </svg>
+              </svg>
+            </div>
           </div>
 
+          {/* ==================== OVERLAY CHROME ==================== */}
           <div className="aw-hs-overlay">
             <div className="aw-hs-top-row">
-              <div className="aw-hs-copy">
-                <span className="aw-hs-kicker">
-                  <span>{activeChapter.kicker}</span>
-                  <span className="ia-chip ia-chip-neutral" style={{ fontSize: 11 }}>
-                    {ill.phaseLabel}
+              <div className="aw-hs-top-left">
+                {/* Opening full-bleed aerial Mumbai hero headline & actions */}
+                <div
+                  className="aw-hs-hero-overlay"
+                  style={{
+                    opacity: heroOverlayOpacity,
+                    transform: `translate3d(0, ${(-smoothstep(progress / 0.2) * 26).toFixed(1)}px, 0)`,
+                    pointerEvents: heroOverlayOpacity > 0.15 ? 'auto' : 'none',
+                  }}
+                >
+                  <span className="aw-hs-hero-kicker">
+                    <span className="aw-hs-hero-kicker-dot" aria-hidden="true" />
+                    <span>SYNTHETIC DEMO · MUMBAI CORRIDOR</span>
                   </span>
-                </span>
-                <h2>{activeChapter.title}</h2>
-                <p>{activeChapter.body}</p>
+                  <h1>The right hospital. Ready when you arrive.</h1>
+                  <p className="aw-hs-hero-lead">
+                    Emergency coordination that connects clinical needs, hospital readiness and changing roads.
+                  </p>
+                  <div className="aw-hs-actions">
+                    <a className="ia-btn-primary" href="?role=dispatch&director=1&split=1">
+                      Run the 75-second demo
+                    </a>
+                    <a className="aw-hs-btn-hero-secondary" href="#seats">
+                      Choose a workspace
+                    </a>
+                    <button
+                      type="button"
+                      className={'aw-hs-btn-play' + (isPlaying ? ' is-playing' : '')}
+                      onClick={startOrTogglePlayback}
+                      aria-label={isPlaying ? 'Pause 12-second scene' : 'Watch 12-second scene'}
+                    >
+                      {isPlaying ? '❚❚ Pause' : '▶ Watch 12s scene'}
+                    </button>
+                  </div>
+                  <div className="aw-hs-proof-strip" aria-label="Key coordination guarantees">
+                    <div className="aw-hs-proof-item">
+                      <strong>Hard gates</strong>
+                      <span>Unknown never passes</span>
+                    </div>
+                    <div className="aw-hs-proof-item">
+                      <strong>+3 → −5 → +7</strong>
+                      <span>Signed arrival window</span>
+                    </div>
+                    <div className="aw-hs-proof-item">
+                      <strong>0 silent reroutes</strong>
+                      <span>Human-approved diversion</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Compact glass chapter card (cross-fades in past 0.20) */}
+                <div
+                  className="aw-hs-copy"
+                  style={{
+                    opacity: chapterCardOpacity,
+                    transform: `translate3d(0, ${((1 - chapterCardOpacity) * 14).toFixed(1)}px, 0)`,
+                    pointerEvents: chapterCardOpacity > 0.2 ? 'auto' : 'none',
+                  }}
+                >
+                  <span className="aw-hs-kicker">
+                    <span>{activeChapter.kicker}</span>
+                    <span className="ia-chip ia-chip-neutral" style={{ fontSize: 10.5 }}>
+                      {ill.phaseLabel}
+                    </span>
+                  </span>
+                  <h2>{activeChapter.title}</h2>
+                  <p>{activeChapter.body}</p>
+                </div>
               </div>
 
-              <div className="aw-hs-stepper" role="navigation" aria-label="Story chapters">
-                {CHAPTERS.map((ch) => (
+              {/* Live compact HUD pill during the ambulance scene */}
+              <div
+                className={'aw-hs-hud-pill' + (ill.tone === 'bad' ? ' is-bad' : '')}
+                style={{ opacity: hudOpacity }}
+                aria-live="polite"
+              >
+                <span className="aw-hs-hud-dot" aria-hidden="true" />
+                <span>{ill.hudText}</span>
+              </div>
+
+              {/* Sleek chapter stepper + compact Play/Pause */}
+              <div className="aw-hs-stepper-wrap">
+                <div className="aw-hs-stepper" role="navigation" aria-label="Story chapters">
+                  {CHAPTERS.map((ch) => (
+                    <button
+                      key={ch.id}
+                      type="button"
+                      className={'aw-hs-step-btn' + (activeChapter.id === ch.id ? ' is-active' : '')}
+                      onClick={() => jumpToChapter(ch)}
+                    >
+                      <span className="aw-hs-step-dot" aria-hidden="true" />
+                      <span>{ch.label}</span>
+                    </button>
+                  ))}
+                </div>
+                {chapterCardOpacity > 0.35 && (
                   <button
-                    key={ch.id}
                     type="button"
-                    className={'aw-hs-step-btn' + (activeChapter.id === ch.id ? ' is-active' : '')}
-                    onClick={() => jumpToChapter(ch)}
+                    className={'aw-hs-btn-play-compact' + (isPlaying ? ' is-playing' : '')}
+                    onClick={startOrTogglePlayback}
                   >
-                    <span className="aw-hs-step-dot" aria-hidden="true" />
-                    <span>{ch.kicker.replace(/^\d+ · /, '')}</span>
+                    {isPlaying ? '❚❚ Pause' : progress >= 0.96 ? '↻ Replay 12s' : '▶ Watch 12s scene'}
                   </button>
-                ))}
+                )}
               </div>
             </div>
 
+            {/* Bottom docked WindowBar & ending card */}
             <div className="aw-hs-bottom">
-              <div className="aw-hs-window-dock">
+              <div
+                className="aw-hs-window-dock"
+                style={{
+                  opacity: dockOpacity,
+                  transform: `translate3d(0, ${((1 - dockOpacity) * 18).toFixed(1)}px, 0)`,
+                  pointerEvents: dockOpacity > 0.2 ? 'auto' : 'none',
+                }}
+              >
                 <WindowBar
                   now={ill.now}
                   destination={ill.destination}
@@ -1887,6 +1808,54 @@ export function HomeStory() {
                   </div>
                 </div>
               )}
+            </div>
+          </div>
+
+          {/* Gentle scroll cue visible only on opening aerial view */}
+          {heroOverlayOpacity > 0.3 && !isPlaying && (
+            <div className="aw-hs-scroll-cue" style={{ opacity: heroOverlayOpacity }}>
+              SCROLL TO DESCEND ↓
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* ==================== RESPONSIVE / REDUCED-MOTION STATIC HERO ==================== */}
+      <section className="aw-hs-mobile-hero" aria-label="Arrival Window Mumbai overview">
+        <div className="aw-hs-mobile-hero-bg" aria-hidden="true">
+          <img src="/assets/mumbai-aerial-hero.webp" alt="" />
+        </div>
+        <div className="aw-hs-mobile-hero-inner">
+          <span className="aw-hs-hero-kicker">
+            <span className="aw-hs-hero-kicker-dot" aria-hidden="true" />
+            <span>SYNTHETIC DEMO · MUMBAI CORRIDOR</span>
+          </span>
+          <h1>The right hospital. Ready when you arrive.</h1>
+          <p>
+            Emergency coordination that connects clinical needs, hospital readiness and changing roads.
+          </p>
+          <div className="aw-hs-actions">
+            <a className="ia-btn-primary" href="?role=dispatch&director=1&split=1">
+              Run the 75-second demo
+            </a>
+            <a className="aw-hs-btn-hero-secondary" href="#seats">
+              Choose a workspace
+            </a>
+          </div>
+          <div className="aw-hs-mobile-map-card">
+            <div className="aw-hs-mobile-map-frame">
+              <img src="/assets/mumbai-ivory-map.webp" alt="Ivory relief map of Mumbai corridor" />
+              <svg viewBox="0 0 1200 680" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+                <path d={quadD(CURVES.KJ)} fill="none" stroke="#237B57" strokeWidth="10" strokeLinecap="round" />
+                <path d={quadD(CURVES.JB)} fill="none" stroke="#CF483D" strokeWidth="8" strokeDasharray="14 10" strokeLinecap="round" />
+                <path d={quadD(CURVES.JC)} fill="none" stroke="#237B57" strokeWidth="10" strokeLinecap="round" />
+                <circle cx={MAP_NODES.K.x} cy={MAP_NODES.K.y} r="14" fill="#FFFFFF" stroke="#263331" strokeWidth="5" />
+                <circle cx={MAP_NODES.J.x} cy={MAP_NODES.J.y} r="14" fill="#FFFFFF" stroke="#263331" strokeWidth="5" />
+                <circle cx={MAP_NODES.A.x} cy={MAP_NODES.A.y} r="22" fill="#FFFFFF" stroke="#CF483D" strokeWidth="6" />
+                <circle cx={MAP_NODES.B.x} cy={MAP_NODES.B.y} r="24" fill="#FFFFFF" stroke="#CF483D" strokeWidth="6" />
+                <circle cx={MAP_NODES.C.x} cy={MAP_NODES.C.y} r="24" fill="#123B3A" stroke="#237B57" strokeWidth="6" />
+                <image href="/assets/ambulance-iso.png" x="550" y="346" width="96" height="78" />
+              </svg>
             </div>
           </div>
         </div>
