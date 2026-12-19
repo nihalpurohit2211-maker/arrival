@@ -17,19 +17,26 @@ const ROLE_LABELS: Record<Role, string> = {
 const AUDIT_TITLES: Record<string, string> = {
   create: 'Case created',
   approve: 'Pre-alert approved',
+  sent: 'Pre-alert sent',
+  proposal: 'Options evaluated',
+  diversion: 'Destination diverted',
   ack: 'Desk acknowledged receipt',
   accept: 'Commitment accepted',
   phoneConfirm: 'Phone confirmation recorded',
+  phone_confirm: 'Phone confirmation recorded',
   decline: 'Desk declined',
+  extension_declined: 'Extension declined',
   withdraw: 'Commitment withdrawn',
   reconfirm: 'Reconfirmation requested',
   arrive: 'Ambulance arrived at door',
   refuse: 'Refused at door',
   handoff: 'Handoff completed',
+  exception: 'Care-first exception',
   cancel: 'Case cancelled',
   needs: 'Requirements updated',
   position: 'Position reported',
   jump: 'Position jumped (sim)',
+  eta: 'Arrival estimate updated',
   readiness: 'Readiness updated',
   travel: 'Travel simulated',
   advance: 'Clock advanced',
@@ -40,8 +47,10 @@ const AUDIT_TITLES: Record<string, string> = {
   share: 'Family link created',
   revoke: 'Family links revoked',
   claim: 'Resource claim updated',
+  release: 'Claims released',
   timeout: 'Desk reply overdue',
   expire: 'Commitment expired',
+  expired: 'Commitment expired',
   sync: 'State synchronized',
 }
 
@@ -80,6 +89,18 @@ export function formatAuditType(type: string): string {
 export function humanizeText(raw: string): string {
   if (!raw) return '—'
   let out = raw.replace(EXCEPTION_PATTERN, (m) => EXCEPTION_LABELS[m] ?? m)
+  // Strip verbose en-GB date prefix and seconds on simulated same-day IST timestamps (e.g. "18/12/2026, 17:16:00 IST" -> "17:16 IST")
+  out = out.replace(/\b\d{1,2}\/\d{1,2}\/\d{4},\s*(\d{2}:\d{2})(?::\d{2})?(\s*IST)\b/g, '$1$2')
+  // Humanize case IDs (aw01 -> AW01) and raw journey tokens
+  out = out.replace(/\b(aw\d+)\b/gi, (m) => m.toUpperCase())
+  out = out.replace(/\benroute\b/gi, 'en route')
+  // Replace raw single-letter node arrows like "K → J → B" or "J → L → B" with place names
+  out = out.replace(/\b([KJLABCD])(?:\s*→\s*([KJLABCD]))+/g, (seg) =>
+    seg
+      .split(/\s*→\s*/)
+      .map((id) => (nodes[id]?.label ?? id).replace(/^[A-D] · /, ''))
+      .join(' → '),
+  )
   out = out.replace(RESOURCE_PATTERN, (m) => resourceShort(m))
   // Avoid awkward lowercasing after colon/period or snake_case remnants in known tokens
   out = out.replace(/\bwide_bore\b/gi, resourceShort('wideBore'))
@@ -134,15 +155,21 @@ function classifyAudit(h: Audit): { stage: Stage; category: Exclude<Category, 'A
   const t = h.type
   const reasonLower = (h.reason ?? '').toLowerCase()
   if (['handoff', 'cancel'].includes(t)) return { stage: 'Handoff', category: 'Handoff' }
-  if (['refuse', 'timeout', 'expire'].includes(t) || reasonLower.includes('exception') || reasonLower.includes('no_desk_acceptance')) {
+  if (
+    ['refuse', 'timeout', 'expire', 'expired', 'exception'].includes(t) ||
+    reasonLower.includes('exception') ||
+    reasonLower.includes('no_desk_acceptance')
+  ) {
     return { stage: 'Exceptions', category: 'Exceptions' }
   }
   if (['flood', 'road', 'peak'].includes(t)) return { stage: 'Disruption', category: 'Disruption' }
-  if (['position', 'jump', 'travel', 'arrive'].includes(t)) return { stage: 'Movement', category: 'Movement' }
-  if (['claim'].includes(t) || reasonLower.includes('claim') || reasonLower.includes('reserv')) {
+  if (['position', 'jump', 'travel', 'arrive', 'eta'].includes(t)) {
+    return { stage: 'Movement', category: 'Movement' }
+  }
+  if (['claim', 'release'].includes(t) || reasonLower.includes('claim') || reasonLower.includes('reserv')) {
     return { stage: 'Claims', category: 'Claims' }
   }
-  if (['ack', 'accept', 'decline', 'withdraw', 'readiness'].includes(t)) {
+  if (['ack', 'accept', 'decline', 'extension_declined', 'withdraw', 'readiness'].includes(t)) {
     return { stage: 'Hospital response', category: 'Hospital' }
   }
   if (['sync', 'advance', 'reset'].includes(t)) return { stage: 'Sync', category: 'Dispatch' }

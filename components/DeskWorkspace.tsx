@@ -1,11 +1,14 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { View } from '../src/view.ts'
-import { codes, MIN, type Alert, type Resource } from '../src/domain.ts'
+import { codes, MIN, type Alert, type CoverageBand, type Decision, type Resource } from '../src/domain.ts'
 import { nodes } from '../src/roads.ts'
 import { replyTime, time, type Send } from './shared'
-import { RESOURCE_GROUPS, RESOURCE_META, resourceLabel } from './resources'
+import { WindowBar } from './WindowBar'
+import { RESOURCE_GROUPS, RESOURCE_META, resourceLabel, resourceShort } from './resources'
+
+const STEPPER_RESOURCES: Resource[] = ['slot', 'team', 'ventilator', 'icu']
 
 function computeAcceptUntil(v: View, facility: string): number {
   const isReconfirm = v.alert?.status === 'reconfirm'
@@ -93,9 +96,336 @@ export function DeskWorkspace({
   const responseRemainingSec =
     live && a ? Math.round((a.replyBy - v.now) / 1000) : null
   const availableCaps = f?.capabilities ?? [...codes]
+  const capsKey = f?.capabilities.join(',') ?? ''
+  const stepperResources = STEPPER_RESOURCES.filter((r) => f?.capabilities.includes(r) ?? false)
+  const toggleResources = (f?.capabilities ?? []).filter((r) => !STEPPER_RESOURCES.includes(r))
+
+  useEffect(() => {
+    if (!f) return
+    if (!f.capabilities.includes(resource)) {
+      const next = f.capabilities.includes('slot') ? 'slot' : f.capabilities[0]
+      if (next) setResource(next)
+    }
+  }, [facility, capsKey, resource, f])
+
+  const deskIds = v.hasFacilityD || facility === 'D' ? ['A', 'B', 'C', 'D'] : ['A', 'B', 'C']
+
+  // Derive scoped WindowBar state strictly from this desk's own alert and ETA view (no backend leak).
+  const deskWindowState: Decision['window'] = (() => {
+    const earliest = v.eta?.[0] ?? null
+    const latest = v.eta?.[1] ?? null
+    const deadline =
+      a && a.until != null && ['accepted', 'reconfirm', 'expired'].includes(a.status)
+        ? a.until
+        : null
+    const margin = deadline != null && latest != null ? (deadline - latest) / MIN : null
+    const responseDeadline =
+      a && ['sent', 'received', 'reconfirm'].includes(a.status) ? a.replyBy : null
+    const suggestedThrough =
+      latest != null ? Math.max(deadline ?? 0, latest + 2 * MIN) : null
+    const minExtensionMin =
+      deadline != null && latest != null ? Math.max(0, Math.ceil((latest - deadline) / MIN)) : null
+    const sourceTier: Decision['window']['sourceTier'] =
+      a && ['accepted', 'reconfirm'].includes(a.status)
+        ? (a.sourceTier ?? 'desk')
+        : 'unknown'
+
+    if (a?.status === 'reconfirm') {
+      return {
+        status: 'reconfirm',
+        coverage: 'BREACH',
+        sourceTier,
+        margin,
+        deadline,
+        responseDeadline,
+        suggestedThrough,
+        minExtensionMin,
+        action: 'Extend commitment or decline so dispatch can coordinate alternatives',
+      }
+    }
+    if (a?.status === 'accepted' && deadline != null) {
+      if (margin != null && margin < 0) {
+        return {
+          status: 'reconfirm',
+          coverage: 'BREACH',
+          sourceTier,
+          margin,
+          deadline,
+          responseDeadline,
+          suggestedThrough,
+          minExtensionMin,
+          action: 'Extend commitment or decline',
+        }
+      }
+      const coverage: CoverageBand = margin != null && margin <= 2 ? 'TIGHT' : 'COVERED'
+      return {
+        status: 'confirmed',
+        coverage,
+        sourceTier,
+        margin,
+        deadline,
+        responseDeadline,
+        suggestedThrough,
+        minExtensionMin,
+        action:
+          coverage === 'TIGHT'
+            ? 'Tight buffer — monitor or extend'
+            : 'Commitment covers projected arrival',
+      }
+    }
+    if (a?.status === 'received') {
+      return {
+        status: 'provisional',
+        coverage: 'UNCONFIRMED',
+        sourceTier,
+        margin,
+        deadline,
+        responseDeadline,
+        suggestedThrough,
+        minExtensionMin,
+        missingReason: 'Receipt acknowledged; awaiting commitment',
+        action: 'Accept or decline pre-alert',
+      }
+    }
+    return {
+      status: 'provisional',
+      coverage: 'UNCONFIRMED',
+      sourceTier,
+      margin,
+      deadline,
+      responseDeadline,
+      suggestedThrough,
+      minExtensionMin,
+      missingReason: earliest != null ? 'Pre-alert sent; awaiting desk reply' : 'No active route ETA',
+      action: 'Acknowledge and accept or decline',
+    }
+  })()
 
   return (
     <div className="ia-desk-layout">
+      <style>{`
+        .ia-desk-layout {
+          padding-bottom: 18px;
+        }
+        .ia-desk-grid {
+          padding-bottom: 72px;
+        }
+        .ia-local-checklist {
+          scroll-margin-bottom: 96px;
+        }
+        .ia-desk-primary-actions,
+        .ia-desk-secondary-actions {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 8px;
+        }
+        .ia-desk-secondary-actions {
+          flex: 1 1 280px;
+          padding-left: 12px;
+          margin-left: 4px;
+          border-left: 1px solid var(--border, #d5dfda);
+        }
+        .ia-desk-section-kicker {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          font-size: 11px;
+          font-weight: 700;
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+          color: var(--muted, #51615c);
+          margin-top: 4px;
+        }
+        .ia-quick-steppers {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+        }
+        .ia-stepper-row {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 7px 10px;
+          border-radius: 10px;
+          border: 1px solid var(--border, #d5dfda);
+          background: #f8faf9;
+          min-width: 0;
+        }
+        .ia-stepper-label {
+          display: flex;
+          align-items: center;
+          gap: 7px;
+          min-width: 0;
+          font-size: 13px;
+          font-weight: 600;
+          color: var(--forest, #123b3a);
+        }
+        .ia-stepper-label span {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .ia-status-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 999px;
+          flex: 0 0 7px;
+          background: #94a3b8;
+        }
+        .ia-status-dot.is-fresh {
+          background: #0f7a52;
+        }
+        .ia-status-dot.is-stale {
+          background: #c27803;
+        }
+        .ia-stepper-controls {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          flex: 0 0 auto;
+        }
+        .ia-stepper-btn {
+          width: 32px;
+          height: 32px;
+          padding: 0;
+          border-radius: 8px;
+          border: 1.5px solid #bfd0c9;
+          background: #ffffff;
+          color: #123b3a;
+          font-size: 18px;
+          font-weight: 700;
+          line-height: 1;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          cursor: pointer;
+          transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
+        }
+        .ia-stepper-btn:hover:not(:disabled) {
+          background: #e7f0ec;
+          border-color: #123b3a;
+        }
+        .ia-stepper-btn:active:not(:disabled) {
+          transform: scale(0.95);
+        }
+        .ia-stepper-btn:disabled {
+          opacity: 0.4;
+          cursor: not-allowed;
+        }
+        .ia-stepper-count {
+          min-width: 24px;
+          text-align: center;
+          font-size: 16px;
+          font-weight: 800;
+          font-variant-numeric: tabular-nums;
+          color: #123b3a;
+        }
+        .ia-toggle-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 6px;
+        }
+        .ia-toggle-pill {
+          display: inline-flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+          min-width: 0;
+          min-height: 34px;
+          padding: 5px 10px;
+          border-radius: 999px;
+          border: 1.5px solid #c6d2cd;
+          background: #ffffff;
+          color: #475569;
+          font-size: 12px;
+          font-weight: 600;
+          cursor: pointer;
+          transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease;
+        }
+        .ia-toggle-pill:hover:not(:disabled) {
+          border-color: #123b3a;
+        }
+        .ia-toggle-pill:active:not(:disabled) {
+          transform: scale(0.97);
+        }
+        .ia-toggle-pill.is-on {
+          background: #123b3a;
+          border-color: #123b3a;
+          color: #ffffff;
+        }
+        .ia-toggle-pill:disabled {
+          opacity: 0.5;
+          cursor: not-allowed;
+        }
+        .ia-toggle-name {
+          overflow: hidden;
+          text-overflow: ellipsis;
+          white-space: nowrap;
+        }
+        .ia-toggle-state {
+          font-size: 10px;
+          font-weight: 800;
+          letter-spacing: 0.04em;
+          flex: 0 0 auto;
+          padding: 1px 5px;
+          border-radius: 999px;
+          background: #edf2f0;
+          color: #475569;
+        }
+        .ia-toggle-pill.is-on .ia-toggle-state {
+          background: rgba(255, 255, 255, 0.18);
+          color: #ffffff;
+        }
+        .ia-desk-accept-btn {
+          background: #0f7a52;
+          border-color: #0f7a52;
+          color: #ffffff;
+        }
+        .ia-desk-accept-btn:hover:not(:disabled) {
+          background: #0b6342;
+          border-color: #0b6342;
+        }
+        .ia-desk-accept-btn:disabled {
+          opacity: 0.48;
+        }
+        .ia-desk-danger-btn {
+          background: #c8332b;
+          border-color: #c8332b;
+          color: #ffffff;
+        }
+        .ia-desk-danger-btn:hover:not(:disabled) {
+          background: #a92821;
+          border-color: #a92821;
+        }
+        .ia-desk-danger-btn:disabled {
+          opacity: 0.45;
+        }
+        .ia-desk-withdraw-btn {
+          background: #fff5f5;
+          border: 1.5px solid #c8332b;
+          color: #c8332b;
+          font-weight: 600;
+        }
+        .ia-desk-withdraw-btn:hover:not(:disabled) {
+          background: #fee2e2;
+        }
+        .ia-desk-withdraw-btn:disabled {
+          opacity: 0.45;
+        }
+        @media (max-width: 900px) {
+          .ia-desk-secondary-actions {
+            flex: 1 1 100%;
+            padding-left: 0;
+            margin-left: 0;
+            padding-top: 8px;
+            border-left: 0;
+            border-top: 1px solid var(--border-subtle, #e5ebe8);
+          }
+        }
+      `}</style>
       {/* Strictly scoped facility header */}
       <div className="ia-subbar">
         <div className="ia-subbar-left">
@@ -105,7 +435,7 @@ export function DeskWorkspace({
           </span>
         </div>
         <div className="ia-subbar-actions">
-          {['A', 'B', 'C', 'D'].map((id) => (
+          {deskIds.map((id) => (
             <button
               key={id}
               type="button"
@@ -276,6 +606,19 @@ export function DeskWorkspace({
                 </div>
               </div>
 
+              {live && a && (
+                <WindowBar
+                  now={v.now}
+                  destination={facility}
+                  journey={v.journey}
+                  alert={a}
+                  earliest={v.eta?.[0] ?? null}
+                  latest={v.eta?.[1] ?? null}
+                  windowState={deskWindowState}
+                  compact
+                />
+              )}
+
               {isReconfirm && (
                 <div className="ia-banner-warn" role="alert">
                   <strong>Commitment needs reconfirmation</strong>
@@ -410,72 +753,183 @@ export function DeskWorkspace({
         <section className="ia-card" aria-label="Facility readiness">
           <h2>Facility readiness</h2>
           <p className="ia-muted" style={{ fontSize: 12 }}>
-            Gross counts are reported before active case claims are deducted.
+            Gross counts are reported before active case claims are deducted. Every tap writes live (30 min horizon).
           </p>
-          <div className="ia-form-col">
-            <label>
-              Resource
-              <select
-                value={resource}
-                disabled={closed}
-                onChange={(e) => setResource(e.target.value as Resource)}
-              >
-                {RESOURCE_GROUPS.map((group) => {
-                  const items = availableCaps.filter(
-                    (c) => RESOURCE_META[c]?.group === group,
-                  )
-                  if (!items.length) return null
+
+          {stepperResources.length > 0 && (
+            <>
+              <div className="ia-desk-section-kicker">
+                <span>10-second quick update</span>
+                <span>Gross</span>
+              </div>
+              <div className="ia-quick-steppers" role="group" aria-label="10-second quick update">
+                {stepperResources.map((r) => {
+                  const obs = f?.observations.find((o) => o.resource === r)
+                  const currentCount = obs?.count ?? 0
+                  const fresh = Boolean(obs && obs.freshUntil > v.now)
+                  const statusTitle = fresh ? 'Fresh' : obs ? 'Stale' : 'Not reported'
                   return (
-                    <optgroup key={group} label={group}>
-                      {items.map((c) => (
-                        <option key={c} value={c}>
-                          {resourceLabel(c)}
-                        </option>
-                      ))}
-                    </optgroup>
+                    <div key={r} className="ia-stepper-row">
+                      <div className="ia-stepper-label" title={`${resourceLabel(r)} · ${statusTitle}`}>
+                        <i
+                          aria-hidden="true"
+                          className={
+                            'ia-status-dot' +
+                            (fresh ? ' is-fresh' : obs ? ' is-stale' : '')
+                          }
+                        />
+                        <span>{resourceShort(r)}</span>
+                      </div>
+                      <div className="ia-stepper-controls">
+                        <button
+                          type="button"
+                          className="ia-stepper-btn"
+                          aria-label={`Decrease ${resourceLabel(r)}`}
+                          disabled={closed || currentCount <= 0}
+                          onClick={() =>
+                            send({
+                              type: 'readiness',
+                              facility,
+                              resource: r,
+                              count: Math.max(0, currentCount - 1),
+                              until: v.now + 30 * MIN,
+                            })
+                          }
+                        >
+                          −
+                        </button>
+                        <span className="ia-stepper-count" aria-live="polite">
+                          {currentCount}
+                        </span>
+                        <button
+                          type="button"
+                          className="ia-stepper-btn"
+                          aria-label={`Increase ${resourceLabel(r)}`}
+                          disabled={closed || currentCount >= 100}
+                          onClick={() =>
+                            send({
+                              type: 'readiness',
+                              facility,
+                              resource: r,
+                              count: Math.min(100, currentCount + 1),
+                              until: v.now + 30 * MIN,
+                            })
+                          }
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
                   )
                 })}
-              </select>
-            </label>
-            <label>
-              Count (gross)
-              <input
-                type="number"
-                min={0}
-                max={100}
+              </div>
+            </>
+          )}
+
+          {toggleResources.length > 0 && (
+            <>
+              <div className="ia-desk-section-kicker" style={{ marginTop: 8 }}>
+                <span>Equipment &amp; specialists</span>
+                <span>Tap to toggle</span>
+              </div>
+              <div className="ia-toggle-grid" role="group" aria-label="Equipment and specialists">
+                {toggleResources.map((r) => {
+                  const obs = f?.observations.find((o) => o.resource === r)
+                  const isOn = (obs?.count ?? 0) > 0
+                  return (
+                    <button
+                      key={r}
+                      type="button"
+                      aria-pressed={isOn}
+                      title={`${resourceLabel(r)}: ${isOn ? 'ON' : 'OFF'} (click to set ${isOn ? 0 : 1})`}
+                      className={'ia-toggle-pill' + (isOn ? ' is-on' : '')}
+                      disabled={closed}
+                      onClick={() =>
+                        send({
+                          type: 'readiness',
+                          facility,
+                          resource: r,
+                          count: isOn ? 0 : 1,
+                          until: v.now + 30 * MIN,
+                        })
+                      }
+                    >
+                      <span className="ia-toggle-name">{resourceShort(r)}</span>
+                      <span className="ia-toggle-state">{isOn ? 'ON' : 'OFF'}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </>
+          )}
+
+          <details className="ia-catalogue-drawer" style={{ marginTop: 8 }}>
+            <summary>Custom resource / horizon update</summary>
+            <div className="ia-form-col" style={{ marginTop: 10 }}>
+              <label>
+                Resource
+                <select
+                  value={resource}
+                  disabled={closed}
+                  onChange={(e) => setResource(e.target.value as Resource)}
+                >
+                  {RESOURCE_GROUPS.map((group) => {
+                    const items = availableCaps.filter(
+                      (c) => RESOURCE_META[c]?.group === group,
+                    )
+                    if (!items.length) return null
+                    return (
+                      <optgroup key={group} label={group}>
+                        {items.map((c) => (
+                          <option key={c} value={c}>
+                            {resourceLabel(c)}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )
+                  })}
+                </select>
+              </label>
+              <label>
+                Count (gross)
+                <input
+                  type="number"
+                  min={0}
+                  max={100}
+                  disabled={closed}
+                  value={count}
+                  onChange={(e) => setCount(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
+                />
+              </label>
+              <label>
+                Horizon (min)
+                <input
+                  type="number"
+                  min={5}
+                  max={240}
+                  disabled={closed}
+                  value={horizon}
+                  onChange={(e) => setHorizon(Math.max(5, Math.min(240, Number(e.target.value) || 5)))}
+                />
+              </label>
+              <button
+                type="button"
+                className="ia-btn-primary"
                 disabled={closed}
-                value={count}
-                onChange={(e) => setCount(Math.max(0, Math.min(100, Number(e.target.value) || 0)))}
-              />
-            </label>
-            <label>
-              Horizon (min)
-              <input
-                type="number"
-                min={5}
-                max={240}
-                disabled={closed}
-                value={horizon}
-                onChange={(e) => setHorizon(Math.max(5, Math.min(240, Number(e.target.value) || 5)))}
-              />
-            </label>
-            <button
-              type="button"
-              className="ia-btn-primary"
-              disabled={closed}
-              onClick={() =>
-                send({
-                  type: 'readiness',
-                  facility,
-                  resource,
-                  count,
-                  until: v.now + horizon * MIN,
-                })
-              }
-            >
-              Update readiness
-            </button>
-          </div>
+                onClick={() =>
+                  send({
+                    type: 'readiness',
+                    facility,
+                    resource,
+                    count,
+                    until: v.now + horizon * MIN,
+                  })
+                }
+              >
+                Update readiness
+              </button>
+            </div>
+          </details>
 
           <details className="ia-catalogue-drawer">
             <summary>
@@ -514,133 +968,137 @@ export function DeskWorkspace({
 
       {/* Sticky bottom action bar */}
       <footer className="ia-sticky-actions" aria-label="Desk response actions">
-        <button
-          type="button"
-          className="ia-btn-secondary"
-          disabled={closed || !live || a?.status !== 'sent'}
-          onClick={() => send({ type: 'ack', facility, alertId: a?.id })}
-        >
-          Acknowledge
-        </button>
-
-        <button
-          type="button"
-          className="ia-btn-primary"
-          disabled={closed || !canRespond}
-          onClick={() =>
-            send({
-              type: 'accept',
-              facility,
-              alertId: a?.id,
-              until: primaryAcceptUntil,
-            })
-          }
-        >
-          Accept through {time(primaryAcceptUntil)}
-        </button>
-
-        <div className="ia-custom-accept" style={{ flexWrap: 'wrap', gap: 6 }}>
+        <div className="ia-desk-primary-actions">
           <button
             type="button"
-            className="ia-btn-sm"
-            disabled={closed || !canRespond}
-            onClick={() => setMinutesFromNow(10)}
+            className="ia-btn-secondary"
+            disabled={closed || !live || a?.status !== 'sent'}
+            onClick={() => send({ type: 'ack', facility, alertId: a?.id })}
           >
-            +10m
+            Acknowledge
           </button>
+
           <button
             type="button"
-            className="ia-btn-sm"
-            disabled={closed || !canRespond}
-            onClick={() => setMinutesFromNow(15)}
-          >
-            +15m
-          </button>
-          <label
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 4,
-              fontSize: 12,
-              color: 'var(--muted)',
-            }}
-          >
-            <span>Minutes from now (sim)</span>
-            <input
-              aria-label="Minutes from now (sim)"
-              type="number"
-              min={1}
-              max={120}
-              disabled={closed}
-              value={minutesFromNow}
-              onChange={(e) =>
-                setMinutesFromNow(Math.max(1, Math.min(120, Number(e.target.value) || 1)))
-              }
-              style={{ width: 64, minHeight: 30, padding: '4px 6px' }}
-            />
-          </label>
-          <button
-            type="button"
-            className="ia-btn-sm"
+            className="ia-btn-primary ia-desk-accept-btn"
             disabled={closed || !canRespond}
             onClick={() =>
               send({
                 type: 'accept',
                 facility,
                 alertId: a?.id,
-                until: customAcceptUntil,
+                until: primaryAcceptUntil,
               })
             }
           >
-            Accept custom ({time(customAcceptUntil)})
+            Accept through {time(primaryAcceptUntil)}
           </button>
+
+          <div className="ia-custom-accept" style={{ flexWrap: 'wrap', gap: 6 }}>
+            <button
+              type="button"
+              className="ia-btn-sm"
+              disabled={closed || !canRespond}
+              onClick={() => setMinutesFromNow(10)}
+            >
+              +10m
+            </button>
+            <button
+              type="button"
+              className="ia-btn-sm"
+              disabled={closed || !canRespond}
+              onClick={() => setMinutesFromNow(15)}
+            >
+              +15m
+            </button>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 4,
+                fontSize: 12,
+                color: 'var(--muted)',
+              }}
+            >
+              <span>Minutes from now (sim)</span>
+              <input
+                aria-label="Minutes from now (sim)"
+                type="number"
+                min={1}
+                max={120}
+                disabled={closed}
+                value={minutesFromNow}
+                onChange={(e) =>
+                  setMinutesFromNow(Math.max(1, Math.min(120, Number(e.target.value) || 1)))
+                }
+                style={{ width: 64, minHeight: 30, padding: '4px 6px' }}
+              />
+            </label>
+            <button
+              type="button"
+              className="ia-btn-sm"
+              disabled={closed || !canRespond}
+              onClick={() =>
+                send({
+                  type: 'accept',
+                  facility,
+                  alertId: a?.id,
+                  until: customAcceptUntil,
+                })
+              }
+            >
+              Accept custom ({time(customAcceptUntil)})
+            </button>
+          </div>
         </div>
 
-        <input
-          aria-label="Decline reason"
-          disabled={closed}
-          value={declineReason}
-          onChange={(e) => setDeclineReason(e.target.value)}
-          placeholder="Decline reason…"
-          style={{ minHeight: 32, padding: '4px 9px', fontSize: 12.5, flex: '1 1 160px' }}
-        />
-        <button
-          type="button"
-          className="ia-btn-danger"
-          disabled={closed || !live || a?.status === 'accepted'}
-          onClick={() =>
-            send({ type: 'decline', facility, alertId: a?.id, reason: declineReason })
-          }
-        >
-          Decline
-        </button>
-
-        <button
-          type="button"
-          className="ia-btn-sm"
-          disabled={closed || !live || a?.until == null}
-          onClick={() => send({ type: 'withdraw', facility, alertId: a?.id })}
-        >
-          Withdraw
-        </button>
-
-        {atDoor && (
+        <div className="ia-desk-secondary-actions" role="group" aria-label="Decline, withdraw, or refuse">
+          <input
+            aria-label="Decline reason"
+            disabled={closed}
+            value={declineReason}
+            onChange={(e) => setDeclineReason(e.target.value)}
+            placeholder="Decline reason…"
+            style={{ minHeight: 32, padding: '4px 9px', fontSize: 12.5, flex: '1 1 160px' }}
+          />
           <button
             type="button"
-            className="ia-btn-danger"
-            disabled={closed}
+            className="ia-btn-danger ia-desk-danger-btn"
+            disabled={closed || !live || a?.status === 'accepted'}
             onClick={() =>
-              send({
-                type: 'refuse',
-                facility,
-                alertId: a?.id,
-                reason: 'No capacity at door',
-              })
+              send({ type: 'decline', facility, alertId: a?.id, reason: declineReason })
             }
           >
-            Refuse at door
+            Decline
           </button>
-        )}
+
+          <button
+            type="button"
+            className="ia-btn-sm ia-desk-withdraw-btn"
+            disabled={closed || !live || a?.until == null}
+            onClick={() => send({ type: 'withdraw', facility, alertId: a?.id })}
+          >
+            Withdraw
+          </button>
+
+          {atDoor && (
+            <button
+              type="button"
+              className="ia-btn-danger ia-desk-danger-btn"
+              disabled={closed}
+              onClick={() =>
+                send({
+                  type: 'refuse',
+                  facility,
+                  alertId: a?.id,
+                  reason: 'No capacity at door',
+                })
+              }
+            >
+              Refuse at door
+            </button>
+          )}
+        </div>
       </footer>
     </div>
   )

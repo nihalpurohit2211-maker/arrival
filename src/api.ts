@@ -1,7 +1,7 @@
 import { codes, PRESETS } from './domain.ts'
 import type { Command, Family, Incident, PresetId, Role, World } from './domain.ts'
 import { edges, nodes } from './roads.ts'
-import { permissions, type View } from './view.ts'
+import { permissions, type CaseSummary, type View } from './view.ts'
 import { decide } from './engine.ts'
 import type { Store } from './store.ts'
 
@@ -187,6 +187,7 @@ function getView(url: URL, store: Store): Family | View {
       ...base,
       alert,
       facilities: [facilityObj],
+      hasFacilityD: w.facilities.some((s) => s.id === 'D'),
       destination: live || atDoor ? f : null,
       journey: live || atDoor ? c.journey : closedJourney ? c.journey : 'open',
       ...(live ? { needs: c.needs, eta } : {}),
@@ -230,6 +231,37 @@ function getView(url: URL, store: Store): Family | View {
     caseIds: w.cases.map((row) => row.id),
   }
   if (r === 'simulation') return shared
+  const riskRank = (row: CaseSummary) => {
+    if (row.journey === 'handoff' || row.journey === 'cancelled') return 4
+    if (['BREACH', 'WITHDRAWN', 'DECLINED', 'EXPIRED', 'ROUTE_UNRESOLVED'].includes(row.coverage)) return 0
+    if (row.coverage === 'TIGHT') return 1
+    if (row.coverage === 'UNCONFIRMED') return 2
+    return 3
+  }
+  const cases: CaseSummary[] = w.cases
+    .map((row) => {
+      const dec = row.id === id ? decision : decide(w, row)
+      return {
+        caseId: row.id,
+        ambulance: row.ambulance,
+        journey: row.journey,
+        destination: row.destination,
+        position: row.position,
+        coverage: dec.window.coverage,
+        windowStatus: dec.window.status,
+        margin: dec.window.margin,
+        deadline: dec.window.deadline,
+        best: dec.best,
+        hasException: Boolean(row.handoffException),
+        updatedAt: row.updatedAt,
+      }
+    })
+    .sort(
+      (a, b) =>
+        riskRank(a) - riskRank(b) ||
+        (a.margin ?? Infinity) - (b.margin ?? Infinity) ||
+        a.caseId.localeCompare(b.caseId, 'en'),
+    )
   return {
     ...shared,
     needs: c.needs,
@@ -238,6 +270,7 @@ function getView(url: URL, store: Store): Family | View {
     claims: w.claims.filter((row) => row.caseId === id),
     history: store.history(id),
     activeLinkCount: store.activeLinkCount(id, w.now),
+    cases,
   }
 }
 

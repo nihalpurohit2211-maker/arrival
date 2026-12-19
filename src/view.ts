@@ -2,6 +2,7 @@ import type {
   Role,
   Incident,
   Alert,
+  CoverageBand,
   Decision,
   Audit,
   Claim,
@@ -11,6 +12,20 @@ import type {
   HandoffException,
   PresetId,
 } from './domain.ts'
+export type CaseSummary = {
+  caseId: string
+  ambulance: string
+  journey: Incident['journey']
+  destination: string | null
+  position: string
+  coverage: CoverageBand
+  windowStatus: Decision['window']['status']
+  margin: number | null
+  deadline: number | null
+  best: string | null
+  hasException: boolean
+  updatedAt: number
+}
 export type View = {
   epoch?: string
   role: Role
@@ -34,6 +49,7 @@ export type View = {
   claims?: Claim[]
   facilities?: Facility[]
   caseIds?: string[]
+  cases?: CaseSummary[]
   hasFacilityD?: boolean
   activeLinkCount?: number
   warning?: string

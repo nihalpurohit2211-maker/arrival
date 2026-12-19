@@ -4,6 +4,18 @@ import { useEffect, useRef, useState } from 'react'
 import { MIN, START } from '../src/domain.ts'
 import type { View } from '../src/view.ts'
 import { formatMargin } from './WindowBar'
+import { time } from './shared'
+
+const JOURNEY_LABELS: Record<View['journey'], string> = {
+  open: 'Coordinating',
+  enroute: 'En route',
+  arrived: 'Arrived',
+  handoff: 'Handed over',
+  cancelled: 'Cancelled',
+}
+
+const fmtJourney = (journey: View['journey']) => JOURNEY_LABELS[journey] ?? journey
+const fmtCaseId = (id: string) => id.toUpperCase()
 
 type StepDef = {
   title: string
@@ -13,34 +25,34 @@ type StepDef = {
 
 const STEPS: StepDef[] = [
   {
-    title: '1 · Approve B & Desk B accepts (+3 min)',
-    expected: 'B · Sion COVERED (+3 min)',
-    note: 'Ready — next: Approve B. A · BKC has 0 slots; B accepts through 17:16 covering 17:13.',
+    title: '1 · Approve Sion & accept window',
+    expected: 'B · Sion covered (+3 min)',
+    note: 'BKC has no open slot. Approve Sion so Desk B can commit through 17:16.',
   },
   {
-    title: '2 · Flood at 17:04 (−5 min BREACH)',
-    expected: 'B · Sion BREACH (−5 min)',
-    note: 'Kurla low road floods at Jct; detour via LBS Marg pushes B ETA to 17:21 (−5 min).',
+    title: '2 · Trigger Kurla flood detour',
+    expected: 'B · Sion breach (−5 min)',
+    note: 'Flooding closes the low road and shifts Sion ETA past the committed window.',
   },
   {
-    title: '3 · Desk B declines extension',
-    expected: 'Claim released; C proposed',
-    note: 'B cannot extend past 17:16 (or retains B if extended). Never silently reroutes.',
+    title: '3 · Resolve Desk B extension',
+    expected: 'Claim released; diversion ready',
+    note: 'Desk B declines the extension (or keeps Sion if extended). No silent reroute.',
   },
   {
-    title: '4 · Approve C & Desk C accepts (+7 min)',
-    expected: 'C · Chembur COVERED (+7 min)',
-    note: 'Operator approves diversion to C; Desk C accepts through 17:25 covering 17:18.',
+    title: '4 · Divert to Chembur & accept',
+    expected: 'C · Chembur covered (+7 min)',
+    note: 'Approve diversion to Chembur so Desk C can commit a fresh arrival window.',
   },
   {
-    title: '5 · Drive route & arrive',
+    title: '5 · Drive remaining route legs',
     expected: 'Arrived at destination',
-    note: 'Advances simulation across every remaining route leg (J → C or J → L → B), then arrives.',
+    note: 'Steps through each open road leg before recording arrival at the door.',
   },
   {
-    title: '6 · Record handoff',
-    expected: 'Handoff complete; claims consumed',
-    note: 'Crew completes factual handoff (or care-first exception if commitment is missing/expired).',
+    title: '6 · Complete factual handoff',
+    expected: 'Handoff recorded',
+    note: 'Crew logs arrival handoff, or a care-first exception if no window is active.',
   },
 ]
 
@@ -70,14 +82,15 @@ function deriveStepFromView(v: View): number {
 
 function summarizeObserved(v: View | undefined): string | null {
   if (!v) return null
+  const cid = fmtCaseId(v.caseId)
   if (v.journey === 'handoff') {
-    return v.handoffException ? 'Care-first exception recorded' : 'Handoff complete; claims consumed'
+    return `${cid} · ${v.handoffException ? 'Care-first exception recorded' : 'Handed over; claims consumed'}`
   }
-  if (v.journey === 'cancelled') return 'Case cancelled'
+  if (v.journey === 'cancelled') return `${cid} · Cancelled`
   const w = v.decision?.window
-  if (!w) return `v${v.version} · ${v.journey}`
-  const dest = v.destination ?? 'none'
-  return `${dest} · ${w.coverage} (${formatMargin(w.margin)}) · ${v.journey}`
+  if (!w) return `${cid} · v${v.version} · ${fmtJourney(v.journey)}`
+  const dest = v.destination ?? 'None'
+  return `${cid} · ${dest} · ${w.coverage} (${formatMargin(w.margin)}) · ${fmtJourney(v.journey)}`
 }
 
 async function apiGet(query: string): Promise<View> {
@@ -172,6 +185,70 @@ export function DemoDirector({
   const liveStep = v ? deriveStepFromView(v) : stepIndex
   const displayStep = busy ? stepIndex : liveStep
 
+  const canAltBranchB =
+    Boolean(v) &&
+    v!.destination === 'B' &&
+    v!.journey === 'enroute' &&
+    (v!.alert?.status === 'reconfirm' || v!.decision?.window.coverage === 'BREACH')
+
+  const altBranchUntil =
+    v?.decision?.window.suggestedThrough ??
+    (v?.eta?.[1] != null ? v.eta[1] + 2 * MIN : START + 23 * MIN)
+
+  const runAltBranchExtendB = async () => {
+    if (runningRef.current) return
+    runningRef.current = true
+    setPlaying(false)
+    setBusy(true)
+    setErrorNote(null)
+    try {
+      const tag = `dd-${Date.now()}-extB`
+      const dBefore = await apiGet(`role=dispatch&caseId=${caseId}`)
+      let b = await apiGet(`role=desk&facility=B&caseId=${caseId}`)
+      if (!b.alert || b.destination !== 'B') {
+        throw new Error('Facility B has no active breach alert to extend.')
+      }
+      if (b.alert.status === 'sent') {
+        await apiPost({
+          role: 'desk',
+          type: 'ack',
+          caseId,
+          version: b.version,
+          epoch: b.epoch,
+          key: `${tag}-ack`,
+          facility: 'B',
+          alertId: b.alert.id,
+        })
+        b = await apiGet(`role=desk&facility=B&caseId=${caseId}`)
+      }
+      const targetUntil =
+        dBefore.decision?.window.suggestedThrough ??
+        Math.max(b.alert?.until ?? 0, (b.eta?.[1] ?? b.now + 17 * MIN) + 2 * MIN)
+      await apiPost({
+        role: 'desk',
+        type: 'accept',
+        caseId,
+        version: b.version,
+        epoch: b.epoch,
+        key: `${tag}-acc`,
+        facility: 'B',
+        alertId: b.alert!.id,
+        until: targetUntil,
+      })
+      const dAfter = await apiGet(`role=dispatch&caseId=${caseId}`)
+      setObserved(
+        `${fmtCaseId(caseId)} · B extended to ${time(targetUntil)} (${formatMargin(dAfter.decision?.window.margin)} ${dAfter.decision?.window.coverage ?? ''}) · En route`,
+      )
+      await onRefresh()
+      setStepIndex(4)
+    } catch (e) {
+      setErrorNote(e instanceof Error ? e.message : 'Extension branch failed')
+    } finally {
+      runningRef.current = false
+      setBusy(false)
+    }
+  }
+
   const resetFixture = async () => {
     if (runningRef.current) return
     runningRef.current = true
@@ -238,6 +315,7 @@ export function DemoDirector({
           b = await apiGet(`role=desk&facility=B&caseId=${caseId}`)
         }
         if (b.alert && ['received', 'sent'].includes(b.alert.status)) {
+          const untilB = Math.max(START + 16 * MIN, (b.eta?.[1] ?? b.now + 13 * MIN) + 3 * MIN)
           await apiPost({
             role: 'desk',
             type: 'accept',
@@ -247,7 +325,7 @@ export function DemoDirector({
             key: `${tag}-accB`,
             facility: 'B',
             alertId: b.alert.id,
-            until: START + 16 * MIN,
+            until: untilB,
           })
         }
         d = await apiGet(`role=dispatch&caseId=${caseId}`)
@@ -281,7 +359,7 @@ export function DemoDirector({
           d.roads?.closed?.includes('flood')
         ) {
           setObserved(
-            `B extended (${formatMargin(d.decision?.window.margin)} ${d.decision?.window.coverage}) — keeping B via J → L → B`,
+            `${fmtCaseId(caseId)} · B extended (${formatMargin(d.decision?.window.margin)} ${d.decision?.window.coverage}) — keeping B · Sion via Kurla Jct → LBS Marg → B · Sion`,
           )
           nextIdx = 4
         } else {
@@ -311,7 +389,7 @@ export function DemoDirector({
           d.roads?.closed?.includes('flood')
         ) {
           setObserved(
-            `B extended (${formatMargin(d.decision?.window.margin)} ${d.decision?.window.coverage}) — keeping B via J → L → B`,
+            `${fmtCaseId(caseId)} · B extended (${formatMargin(d.decision?.window.margin)} ${d.decision?.window.coverage}) — keeping B · Sion via Kurla Jct → LBS Marg → B · Sion`,
           )
           nextIdx = 4
         } else {
@@ -341,6 +419,7 @@ export function DemoDirector({
             c = await apiGet(`role=desk&facility=C&caseId=${caseId}`)
           }
           if (c.alert && c.alert.status !== 'accepted') {
+            const untilC = Math.max(START + 25 * MIN, (c.eta?.[1] ?? c.now + 14 * MIN) + 7 * MIN)
             await apiPost({
               role: 'desk',
               type: 'accept',
@@ -350,7 +429,7 @@ export function DemoDirector({
               key: `${tag}-accC`,
               facility: 'C',
               alertId: c.alert.id,
-              until: START + 25 * MIN,
+              until: untilC,
             })
           }
           d = await apiGet(`role=dispatch&caseId=${caseId}`)
@@ -374,6 +453,21 @@ export function DemoDirector({
             key: `${tag}-travel-${legs}`,
           })
           sim = await apiGet(`role=simulation&caseId=${caseId}`)
+        }
+        const canArrive =
+          Boolean(sim.destination) &&
+          (sim.position === sim.destination || sim.route?.edges.length === 0)
+        if (!canArrive) {
+          setPlaying(false)
+          const blocked = sim.decision?.window.status === 'no_route' || !sim.route
+          setErrorNote(
+            blocked
+              ? `Route blocked from ${sim.position ?? 'current position'} to ${sim.destination ?? 'destination'}. Reopen a road or divert before recording arrival.`
+              : `Stopped before arrival: unit is still at ${sim.position ?? 'current position'} with ${sim.route?.edges.length ?? 0} leg(s) remaining.`,
+          )
+          await onRefresh()
+          setStepIndex(4)
+          return
         }
         const crew = await apiGet(`role=crew&caseId=${caseId}`)
         if (crew.journey === 'enroute' && crew.destination) {
@@ -409,10 +503,10 @@ export function DemoDirector({
         }
         setObserved(
           crew.handoffException
-            ? 'Care-first exception recorded'
+            ? `${fmtCaseId(caseId)} · Care-first exception recorded`
             : crew.journey === 'handoff'
-              ? 'Handoff complete; claims consumed'
-              : `Journey is ${crew.journey}`,
+              ? `${fmtCaseId(caseId)} · Handed over; claims consumed`
+              : `${fmtCaseId(caseId)} · ${fmtJourney(crew.journey)}`,
         )
         setPlaying(false)
         nextIdx = 5
@@ -444,38 +538,215 @@ export function DemoDirector({
   const current = STEPS[Math.min(displayStep, STEPS.length - 1)]
 
   return (
-    <aside className="ia-director-bar" aria-label="Demo Director">
+    <aside className="ia-director-bar aw-dd-bar" aria-label="Demo Director">
       <style>{`
+        .aw-dd-bar {
+          margin-top: 0;
+          padding: 7px 12px;
+          border-radius: 10px;
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          gap: 5px;
+          box-shadow: var(--shadow-md);
+        }
+        .aw-dd-row-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+          min-width: 0;
+        }
+        .aw-dd-title-group {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          flex-wrap: wrap;
+          min-width: 0;
+        }
+        .aw-dd-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          padding: 2px 7px;
+          border-radius: 999px;
+          background: rgba(95, 211, 162, 0.18);
+          border: 1px solid rgba(95, 211, 162, 0.42);
+          color: #9bf0c9;
+          font-size: 10.5px;
+          font-weight: 700;
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          white-space: nowrap;
+        }
+        .aw-dd-pills {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+        }
+        .aw-dd-pill {
+          width: 18px;
+          height: 18px;
+          border-radius: 999px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 10px;
+          font-weight: 700;
+          background: rgba(255, 255, 255, 0.12);
+          color: rgba(255, 255, 255, 0.68);
+          border: 1px solid rgba(255, 255, 255, 0.18);
+        }
+        .aw-dd-pill.is-done {
+          background: rgba(95, 211, 162, 0.28);
+          border-color: rgba(95, 211, 162, 0.55);
+          color: #d7fcec;
+        }
+        .aw-dd-pill.is-current {
+          background: #ffffff;
+          border-color: #ffffff;
+          color: #123b3a;
+        }
+        .aw-dd-title {
+          font-size: 13px;
+          font-weight: 700;
+          color: #ffffff;
+          white-space: nowrap;
+        }
+        .aw-dd-controls {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          flex-wrap: nowrap;
+          flex-shrink: 0;
+        }
+        .aw-dd-controls button {
+          min-height: 27px;
+          padding: 2px 9px;
+          font-size: 12px;
+          border-radius: 6px;
+        }
+        .aw-dd-row-bottom {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+          padding: 4px 8px;
+          border-radius: 7px;
+          background: rgba(255, 255, 255, 0.08);
+          border: 1px solid rgba(255, 255, 255, 0.12);
+          font-size: 11.5px;
+          color: #dbe8e4;
+        }
         .aw-dd-readout {
           display: flex;
+          align-items: center;
           flex-wrap: wrap;
-          gap: 10px;
-          font-size: 12px;
-          color: #dbe8e4;
-          margin-top: 2px;
+          gap: 6px 14px;
+          min-width: 0;
         }
         .aw-dd-readout strong {
           color: #ffffff;
           font-weight: 650;
         }
+        .aw-dd-branch-btn {
+          background: #fdf4e3 !important;
+          color: #6b450b !important;
+          border: 1px solid #ebd2a4 !important;
+          min-height: 25px !important;
+          padding: 2px 9px !important;
+          font-size: 11.5px !important;
+          font-weight: 700 !important;
+          border-radius: 6px !important;
+          white-space: nowrap;
+        }
+        .aw-dd-branch-btn:hover:not(:disabled) {
+          background: #faeccd !important;
+          border-color: #d6b274 !important;
+        }
         .aw-dd-err {
           color: #ffd0cc;
-          font-size: 12px;
+          font-size: 11.5px;
           font-weight: 600;
         }
+        @media (max-width: 820px) {
+          .aw-dd-controls {
+            flex-wrap: wrap;
+          }
+          .aw-dd-title {
+            white-space: normal;
+          }
+        }
       `}</style>
-      <div className="ia-director-info">
-        <span className="ia-chip ia-chip-ok" style={{ alignSelf: 'flex-start' }}>
-          DEMO DIRECTOR · {busy || !v ? 'STEP' : 'LIVE STAGE'}{' '}
-          {Math.min(displayStep + 1, STEPS.length)}/{STEPS.length} (Simulated actors)
-        </span>
-        <strong>
-          {isTerminal
-            ? v?.journey === 'cancelled'
-              ? '6 · Complete — Case cancelled'
-              : '6 · Complete — Handoff recorded'
-            : current.title}
-        </strong>
+      <div className="aw-dd-row-top">
+        <div className="aw-dd-title-group">
+          <span className="aw-dd-badge">Demo Director</span>
+          <div className="aw-dd-pills" aria-label={`Stage ${Math.min(displayStep + 1, STEPS.length)} of ${STEPS.length}`}>
+            {STEPS.map((s, i) => {
+              const cls =
+                i < displayStep || isTerminal
+                  ? 'aw-dd-pill is-done'
+                  : i === displayStep
+                    ? 'aw-dd-pill is-current'
+                    : 'aw-dd-pill'
+              return (
+                <span key={s.title} className={cls} title={s.title}>
+                  {i + 1}
+                </span>
+              )
+            })}
+          </div>
+          <strong className="aw-dd-title">
+            {isTerminal
+              ? v?.journey === 'cancelled'
+                ? '6 · Complete — Case cancelled'
+                : '6 · Complete — Handoff recorded'
+              : current.title}
+          </strong>
+        </div>
+
+        <div className="ia-director-controls aw-dd-controls">
+          <button
+            type="button"
+            disabled={controlsBusy || isTerminal}
+            onClick={() => setPlaying((p) => !p)}
+          >
+            {playing ? 'Pause' : 'Play'}
+          </button>
+          <button
+            type="button"
+            aria-label="Next step"
+            disabled={controlsBusy || isTerminal}
+            onClick={() => void runStep(liveStep)}
+          >
+            Step
+          </button>
+          <button
+            type="button"
+            disabled={controlsBusy}
+            onClick={() => void resetFixture()}
+          >
+            Reset
+          </button>
+          <button
+            type="button"
+            title="Playback speed"
+            onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}
+          >
+            {speed}×
+          </button>
+          <button type="button" className={split ? 'is-active' : ''} onClick={onToggleSplit}>
+            {split ? 'Hide split' : 'Split view'}
+          </button>
+          <button type="button" onClick={onClose}>
+            Close
+          </button>
+        </div>
+      </div>
+
+      <div className="aw-dd-row-bottom">
         <div className="aw-dd-readout">
           <span>
             <strong>Expected:</strong> {current.expected}
@@ -483,40 +754,19 @@ export function DemoDirector({
           <span>
             <strong>Observed:</strong> {observed ?? current.note}
           </span>
+          {errorNote && <span className="aw-dd-err">{errorNote}</span>}
         </div>
-        {errorNote && <span className="aw-dd-err">{errorNote}</span>}
-      </div>
-      <div className="ia-director-controls">
-        <button
-          type="button"
-          disabled={controlsBusy || isTerminal}
-          onClick={() => setPlaying((p) => !p)}
-        >
-          {playing ? 'Pause' : 'Play'}
-        </button>
-        <button
-          type="button"
-          disabled={controlsBusy || isTerminal}
-          onClick={() => void runStep(liveStep)}
-        >
-          Next step
-        </button>
-        <button
-          type="button"
-          disabled={controlsBusy}
-          onClick={() => void resetFixture()}
-        >
-          Reset
-        </button>
-        <button type="button" onClick={() => setSpeed((s) => (s === 1 ? 2 : 1))}>
-          {speed}×
-        </button>
-        <button type="button" className={split ? 'is-active' : ''} onClick={onToggleSplit}>
-          {split ? 'Close split view' : 'Open split view'}
-        </button>
-        <button type="button" onClick={onClose}>
-          Exit
-        </button>
+        {canAltBranchB && (
+          <button
+            type="button"
+            className="aw-dd-branch-btn"
+            disabled={controlsBusy}
+            onClick={() => void runAltBranchExtendB()}
+            title="Prove live that Arrival Window is not hardcoded to divert to C — Desk B can extend its commitment instead"
+          >
+            Alt branch: B extends to {time(altBranchUntil)}
+          </button>
+        )}
       </div>
     </aside>
   )

@@ -225,18 +225,54 @@ export function ReplayControls({
             : 'Unavailable'
 
   return (
-    <div className="actions">
+    <div className="ia-replay-controls">
+      <style>{`
+        .ia-replay-controls {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 6px;
+          min-width: 0;
+        }
+        .ia-replay-status {
+          display: block;
+          width: 100%;
+          flex-basis: 100%;
+          margin-top: 2px;
+          font-size: 12px;
+          color: var(--muted);
+          line-height: 1.35;
+        }
+        .ia-replay-status.is-playing {
+          color: var(--approved);
+          font-weight: 600;
+        }
+        .ia-replay-status.is-stopped {
+          color: var(--tight);
+          font-weight: 600;
+        }
+      `}</style>
       {playing ? (
-        <button type="button" onClick={() => controllerRef.current?.pause()}>
+        <button
+          type="button"
+          className="ia-btn-sm is-active"
+          onClick={() => controllerRef.current?.pause()}
+        >
           Pause route
         </button>
       ) : (
-        <button type="button" disabled={!playable} onClick={() => controllerRef.current?.start(v, offline)}>
+        <button
+          type="button"
+          className="ia-btn-sm ia-btn-primary"
+          disabled={!playable}
+          onClick={() => controllerRef.current?.start(v, offline)}
+        >
           Play route
         </button>
       )}
       <button
         type="button"
+        className="ia-btn-sm"
         disabled={!playable || playing}
         onClick={() => send({ type: 'travel' })}
       >
@@ -245,7 +281,7 @@ export function ReplayControls({
       {onReset && !confirmReset && (
         <button
           type="button"
-          className="btn-danger"
+          className="ia-btn-sm ia-btn-danger"
           onClick={() => setConfirmReset(true)}
         >
           {resetLabel}
@@ -255,7 +291,7 @@ export function ReplayControls({
         <>
           <button
             type="button"
-            className="btn-danger"
+            className="ia-btn-sm ia-btn-danger"
             onClick={() => {
               controllerRef.current?.pause()
               setConfirmReset(false)
@@ -264,7 +300,11 @@ export function ReplayControls({
           >
             Confirm reset
           </button>
-          <button type="button" onClick={() => setConfirmReset(false)}>
+          <button
+            type="button"
+            className="ia-btn-sm"
+            onClick={() => setConfirmReset(false)}
+          >
             Cancel
           </button>
         </>
@@ -272,7 +312,14 @@ export function ReplayControls({
       <small
         role="status"
         aria-live="polite"
-        style={{ display: 'block', width: '100%', flexBasis: '100%', marginTop: 6 }}
+        className={
+          'ia-replay-status' +
+          (status.state === 'playing'
+            ? ' is-playing'
+            : status.state === 'stopped'
+              ? ' is-stopped'
+              : '')
+        }
       >
         {statusText}
       </small>

@@ -26,64 +26,83 @@ export type CorridorNode = {
 }
 
 // Logical nodes harmonized onto the 16:9 Ivory Atlas architectural backdrop (/assets/mumbai-ivory-map.webp).
+// Generous interior margins keep every node and status+ETA pill unclipped inside 800x450 under preserveAspectRatio="xMidYMid meet".
 // Illustrative alignment only — not surveyed WGS84 geometry.
 export const CORRIDOR_NODES: Record<string, CorridorNode> = {
   K: {
     id: 'K',
-    x: 214,
-    y: 234,
+    x: 196,
+    y: 236,
     label: 'Kurla',
     district: 'West approach',
-    labelOffset: { dx: -32, dy: 2, anchor: 'end' },
+    labelOffset: { dx: -26, dy: 2, anchor: 'end' },
   },
   J: {
     id: 'J',
-    x: 376,
-    y: 204,
+    x: 372,
+    y: 208,
     label: 'Kurla Jct',
     district: 'Arterial interchange',
-    labelOffset: { dx: -6, dy: -38, anchor: 'middle' },
+    labelOffset: { dx: 2, dy: 28, anchor: 'middle' },
   },
   L: {
     id: 'L',
-    x: 462,
+    x: 452,
     y: 102,
     label: 'LBS Marg',
     district: 'Northern bypass',
-    labelOffset: { dx: 0, dy: -28, anchor: 'middle' },
+    labelOffset: { dx: 0, dy: -26, anchor: 'middle' },
   },
   A: {
     id: 'A',
-    x: 252,
-    y: 126,
+    x: 248,
+    y: 132,
     label: 'A · BKC',
     district: 'Business district',
-    labelOffset: { dx: 0, dy: -34, anchor: 'middle' },
+    labelOffset: { dx: 0, dy: -36, anchor: 'middle' },
   },
   B: {
     id: 'B',
-    x: 544,
+    x: 528,
     y: 168,
     label: 'B · Sion',
     district: 'Central-east hub',
-    labelOffset: { dx: 32, dy: 2, anchor: 'start' },
+    labelOffset: { dx: 26, dy: 0, anchor: 'start' },
   },
   C: {
     id: 'C',
-    x: 608,
-    y: 286,
+    x: 576,
+    y: 288,
     label: 'C · Chembur',
     district: 'Southeast corridor',
-    labelOffset: { dx: 32, dy: 4, anchor: 'start' },
+    labelOffset: { dx: 0, dy: 35, anchor: 'middle' },
   },
   D: {
     id: 'D',
     x: 298,
-    y: 368,
+    y: 350,
     label: 'D · Parel',
     district: 'Specialist hub',
-    labelOffset: { dx: 0, dy: 38, anchor: 'middle' },
+    labelOffset: { dx: 0, dy: 34, anchor: 'middle' },
   },
+}
+
+// Bidirectional edge pairs collapsed to a single hairline corridor in Atlas mode.
+// Schematic mode keeps all 16 directed edges separated into opposing lanes.
+export const BIDIRECTIONAL_PAIRS: ReadonlyArray<readonly [canonical: string, reverse: string]> = [
+  ['west', 'exit-a'],
+  ['exit-b', 'exit-c'],
+  ['parel-b', 'exit-d'],
+]
+
+const PAIR_LOOKUP = new Map<string, { canonical: string; sibling: string }>()
+for (const [canonical, reverse] of BIDIRECTIONAL_PAIRS) {
+  PAIR_LOOKUP.set(canonical, { canonical, sibling: reverse })
+  PAIR_LOOKUP.set(reverse, { canonical, sibling: canonical })
+}
+
+export function getAtlasPairInfo(edgeId: string): { canonical: string; sibling: string } | null {
+  return PAIR_LOOKUP.get(edgeId) ?? null
 }
 
 // Signed perpendicular curve offsets (in SVG px) relative to the directed chord from -> to.
@@ -113,7 +132,7 @@ const STATUS_PILL_OFFSETS: Record<string, { dx: number; dy: number }> = {
   flood: { dx: 0, dy: -22 },
   express: { dx: 12, dy: 20 },
   north: { dx: -44, dy: -8 },
-  bypass: { dx: 40, dy: -12 },
+  bypass: { dx: 38, dy: -18 },
   east: { dx: 14, dy: -18 },
   pickup: { dx: 0, dy: -20 },
 }
@@ -162,7 +181,12 @@ export type EdgeGeometry = {
   isReversedTo: (from: string, to: string) => boolean
 }
 
-export function getEdgeGeometry(fromId: string, toId: string, edgeId: string): EdgeGeometry {
+export function getEdgeGeometry(
+  fromId: string,
+  toId: string,
+  edgeId: string,
+  mode: 'atlas' | 'schematic' = 'schematic',
+): EdgeGeometry {
   const a = CORRIDOR_NODES[fromId] ?? { x: 0, y: 0 }
   const b = CORRIDOR_NODES[toId] ?? { x: 0, y: 0 }
   const dx = b.x - a.x
@@ -171,7 +195,10 @@ export function getEdgeGeometry(fromId: string, toId: string, edgeId: string): E
   const nx = -dy / chordLen
   const ny = dx / chordLen
 
-  const bend = EDGE_CURVE_OFFSETS[edgeId] ?? 0
+  // Collapse bidirectional pairs onto a single calm centerline in Atlas mode;
+  // keep separated curved lanes in Schematic mode for directed-graph inspection.
+  const bend =
+    mode === 'atlas' && PAIR_LOOKUP.has(edgeId) ? 0 : (EDGE_CURVE_OFFSETS[edgeId] ?? 0)
   const mx = (a.x + b.x) / 2
   const my = (a.y + b.y) / 2
   const cp: Point = { x: mx + nx * bend, y: my + ny * bend }

@@ -10,6 +10,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { edges } from '../src/roads.ts'
+import type { Option } from '../src/domain.ts'
 import type { View } from '../src/view.ts'
 import type { GpsFix } from '../src/gps.ts'
 import { time } from './shared'
@@ -22,6 +23,7 @@ import {
   clampPan,
   clampZoom,
   computeFocusCamera,
+  getAtlasPairInfo,
   getClosedEdgeLabel,
   getEdgeGeometry,
   isFacilityNode,
@@ -70,6 +72,28 @@ const SCOPED_CSS = `
 .ia-rm-node-btn:focus-visible .ia-rm-focus-ring {
   opacity: 1;
 }
+.ia-map-stage .ia-rm-viewport {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  min-height: 200px;
+  max-height: 295px;
+  height: auto;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+.ia-map-stage.ia-map-bleed .ia-rm-viewport {
+  min-height: 240px;
+  max-height: 62vh;
+}
+.ia-map-stage .ia-rm-viewport .ia-rm-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: none !important;
+}
 .ia-rm-head-tight {
   flex-wrap: nowrap !important;
   gap: 6px !important;
@@ -98,6 +122,49 @@ const SCOPED_CSS = `
   min-height: 26px;
   font-size: 11.5px;
 }
+@media (max-height: 700px) {
+  .ia-map-stage:not(.ia-map-bleed) .ia-rm-viewport {
+    min-height: 200px;
+    max-height: 225px;
+  }
+}
+@media (max-width: 640px) {
+  .ia-rm-head-tight {
+    flex-wrap: wrap !important;
+    align-items: center;
+    gap: 6px !important;
+  }
+  .ia-rm-head-tight .ia-map-title {
+    flex: 1 1 100%;
+    flex-wrap: wrap !important;
+    overflow: visible;
+    white-space: normal;
+  }
+  .ia-rm-head-tight .ia-map-sub {
+    display: none;
+  }
+  .ia-rm-head-tight .ia-map-controls {
+    flex: 1 1 100%;
+    width: 100%;
+    flex-wrap: wrap !important;
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .ia-rm-head-tight .ia-map-controls .ia-btn-sm {
+    padding: 3px 8px;
+    min-height: 28px;
+  }
+}
+@media (max-width: 520px) {
+  .ia-map-stage:not(.ia-map-bleed) .ia-rm-viewport {
+    min-height: 180px;
+    max-height: 240px;
+  }
+  .ia-map-stage.ia-map-bleed .ia-rm-viewport {
+    min-height: 240px;
+    max-height: 300px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .ia-rm-flow,
   .ia-rm-gps-pulse {
@@ -106,15 +173,49 @@ const SCOPED_CSS = `
 }
 `
 
-function estimatePillWidth(text: string): number {
-  return Math.max(46, Math.round(text.length * 6.5 + 16))
+function estimatePillWidth(text: string, scale = 1): number {
+  return Math.max(Math.ceil(50 * scale), Math.ceil(text.length * 6.8 * scale + 20 * scale))
 }
 
-function formatStatusLabel(status?: 'qualified' | 'unverified' | 'unavailable'): string {
+function isExcludedOption(opt?: Option): boolean {
+  return Boolean(opt?.reasons.some((r) => /excluded|declined/i.test(r)))
+}
+
+function getFacilityBadge(opt?: Option): { text: string; tone: 'ok' | 'warn' | 'bad' } | null {
+  if (!opt) return null
+  if (isExcludedOption(opt)) return { text: 'Declined', tone: 'bad' }
+  if (!opt.route) return { text: 'No route', tone: 'bad' }
+  if (opt.status === 'unavailable') {
+    if (opt.reasons.some((r) => /withdrawn/i.test(r))) return { text: 'Withdrawn', tone: 'bad' }
+    if (opt.reasons.some((r) => /slot unavailable/i.test(r))) return { text: 'No slot', tone: 'bad' }
+    if (opt.reasons.some((r) => /capability missing/i.test(r))) return { text: 'No cap', tone: 'bad' }
+    if (opt.reasons.some((r) => /coverage ends/i.test(r))) return { text: 'Late', tone: 'bad' }
+    if (opt.reasons.some((r) => /unavailable/i.test(r))) return { text: 'Full', tone: 'bad' }
+    return { text: 'Closed', tone: 'bad' }
+  }
+  if (opt.status === 'unverified') {
+    return { text: `${opt.route.low}–${opt.route.high}m`, tone: 'warn' }
+  }
+  return { text: `${opt.route.low}–${opt.route.high}m`, tone: 'ok' }
+}
+
+function formatStatusLabel(status?: 'qualified' | 'unverified' | 'unavailable', opt?: Option): string {
+  if (opt && isExcludedOption(opt)) return 'Excluded / declined'
+  if (opt && opt.reasons.some((r) => /withdrawn/i.test(r))) return 'Withdrawn'
   if (status === 'qualified') return 'Qualified'
   if (status === 'unverified') return 'Unverified'
   if (status === 'unavailable') return 'Unavailable'
   return 'Junction'
+}
+
+const GHOST_UNIT_OFFSETS: Record<string, { dx: number; dy: number }> = {
+  K: { dx: 18, dy: 24 },
+  J: { dx: -24, dy: -22 },
+  L: { dx: 24, dy: -16 },
+  A: { dx: 24, dy: 20 },
+  B: { dx: -24, dy: 24 },
+  C: { dx: -24, dy: -24 },
+  D: { dx: 24, dy: -20 },
 }
 
 export function RouteMap({
@@ -148,9 +249,11 @@ export function RouteMap({
     moved: boolean
   } | null>(null)
 
+  const mapMode: 'atlas' | 'schematic' = schematic ? 'schematic' : 'atlas'
+
   // Smooth animated ambulance marker state
   const targetNodeId = v.position && CORRIDOR_NODES[v.position] ? v.position : null
-  const initialPt = targetNodeId ? CORRIDOR_NODES[targetNodeId] : { x: 214, y: 234 }
+  const initialPt = targetNodeId ? CORRIDOR_NODES[targetNodeId] : CORRIDOR_NODES.K
   const [ambPos, setAmbPos] = useState<AnimState>({
     x: initialPt.x,
     y: initialPt.y,
@@ -205,9 +308,9 @@ export function RouteMap({
       ? edges.find((e) => e.from === targetNodeId && e.to === fromId)
       : undefined
     const edgeGeom = forwardEdge
-      ? getEdgeGeometry(forwardEdge.from, forwardEdge.to, forwardEdge.id)
+      ? getEdgeGeometry(forwardEdge.from, forwardEdge.to, forwardEdge.id, mapMode)
       : reverseEdge
-        ? getEdgeGeometry(reverseEdge.from, reverseEdge.to, reverseEdge.id)
+        ? getEdgeGeometry(reverseEdge.from, reverseEdge.to, reverseEdge.id, mapMode)
         : null
 
     const startPt: Point = { x: prev.x, y: prev.y }
@@ -268,7 +371,7 @@ export function RouteMap({
         rafRef.current = null
       }
     }
-  }, [v.caseId, targetNodeId])
+  }, [v.caseId, targetNodeId, mapMode])
 
   const hasD = shouldShowFacilityD(v, previewId)
   const visibleNodes = useMemo(
@@ -295,38 +398,109 @@ export function RouteMap({
   const closed = v.roads?.closed ?? []
   const coverage = v.decision?.window?.coverage
 
+  const hasFloodClosure = closed.some(
+    (id) =>
+      id === 'flood' ||
+      /flood|low/i.test(id) ||
+      /low road|flood/i.test(edges.find((e) => e.id === id)?.label ?? ''),
+  )
+  const baseTrafficMult = v.roads?.peak ? 1.5 : 1
+  const maxEdgeMult = Object.entries(v.roads?.multipliers ?? {}).reduce(
+    (m, [edgeId, val]) => (closed.includes(edgeId) ? m : Math.max(m, val)),
+    1,
+  )
+  const trafficMult = Number((baseTrafficMult * maxEdgeMult).toFixed(2))
+  const trafficMultLabel = String(trafficMult)
+  const trafficStatus =
+    closed.length > 0
+      ? hasFloodClosure
+        ? trafficMult > 1
+          ? `Flood closure · ${trafficMultLabel}× traffic`
+          : 'Flood closure'
+        : trafficMult > 1
+          ? `Road closure · ${trafficMultLabel}× traffic`
+          : 'Road closure'
+      : trafficMult > 1
+        ? v.roads?.peak
+          ? `${trafficMultLabel}× peak traffic`
+          : `${trafficMultLabel}× traffic`
+        : 'Normal traffic'
+
+  const compactMap = fullBleed && canvasSize.w > 0 && canvasSize.w < 520
+  const uiScale = compactMap ? 1.28 : 1
+
+  const otherActiveCases = useMemo(
+    () =>
+      (v.cases ?? []).filter(
+        (c) =>
+          c.caseId !== v.caseId &&
+          c.journey !== 'handoff' &&
+          c.journey !== 'cancelled' &&
+          Boolean(CORRIDOR_NODES[c.position]),
+      ),
+    [v.cases, v.caseId],
+  )
+  const otherCasesByNode = useMemo(() => {
+    const grouped = new Map<string, typeof otherActiveCases>()
+    for (const c of otherActiveCases) {
+      const list = grouped.get(c.position) ?? []
+      list.push(c)
+      grouped.set(c.position, list)
+    }
+    return grouped
+  }, [otherActiveCases])
+
   const overlayRank = (id: string) => {
     if (closed.includes(id)) return 3
     if (activeRoute?.edges.includes(id)) return 2
     if (previewRoute?.edges.includes(id)) return 1
+    if (hover?.kind === 'edge' && hover.id === id) return 0.5
     return 0
   }
 
   const edgeGeoms = useMemo(() => {
     const map = new Map<string, ReturnType<typeof getEdgeGeometry>>()
     for (const e of visibleEdges) {
-      map.set(e.id, getEdgeGeometry(e.from, e.to, e.id))
+      map.set(e.id, getEdgeGeometry(e.from, e.to, e.id, mapMode))
     }
     return map
-  }, [visibleEdges])
+  }, [visibleEdges, mapMode])
+
+  // In Atlas mode deduplicate bidirectional pairs so inactive background corridors draw as one quiet hairline.
+  // Schematic mode retains all 16 directed edges with separated opposing lanes.
+  const displayedEdges = useMemo(() => {
+    if (schematic) return visibleEdges
+    const hoveredEdgeId = hover?.kind === 'edge' ? hover.id : null
+    const isHighlighted = (id: string) =>
+      closed.includes(id) ||
+      Boolean(activeRoute?.edges.includes(id)) ||
+      Boolean(previewRoute?.edges.includes(id)) ||
+      hoveredEdgeId === id
+    return visibleEdges.filter((e) => {
+      const pair = getAtlasPairInfo(e.id)
+      if (!pair) return true
+      if (isHighlighted(e.id)) return true
+      if (isHighlighted(pair.sibling)) return false
+      return e.id === pair.canonical
+    })
+  }, [schematic, visibleEdges, closed, activeRoute, previewRoute, hover])
 
   const vbW = MAP_WIDTH / zoom
   const vbH = MAP_HEIGHT / zoom
   const vbX = (MAP_WIDTH - vbW) / 2 + pan.x
   const vbY = (MAP_HEIGHT - vbH) / 2 + pan.y
 
-  // The SVG renders with preserveAspectRatio="slice" so the atlas and route
-  // overlay always cover the canvas with no letterbox bands (N-03). The visible
-  // viewBox is therefore the centered cover crop of the current viewBox.
-  const coverScale =
-    canvasSize.w > 0 && canvasSize.h > 0 ? Math.max(canvasSize.w / vbW, canvasSize.h / vbH) : 0
-  const viewW = coverScale > 0 ? canvasSize.w / coverScale : vbW
-  const viewH = coverScale > 0 ? canvasSize.h / coverScale : vbH
-  const viewX = vbX + (vbW - viewW) / 2
-  const viewY = vbY + (vbH - viewH) / 2
+  // The SVG renders with preserveAspectRatio="xMidYMid meet" so every node and pill
+  // stays visible without clipping. Compute the fitted content rect to align HTML tooltips.
+  const meetScale =
+    canvasSize.w > 0 && canvasSize.h > 0 ? Math.min(canvasSize.w / vbW, canvasSize.h / vbH) : 0
+  const renderedW = meetScale > 0 ? vbW * meetScale : 0
+  const renderedH = meetScale > 0 ? vbH * meetScale : 0
+  const offsetX = meetScale > 0 ? (canvasSize.w - renderedW) / 2 : 0
+  const offsetY = meetScale > 0 ? (canvasSize.h - renderedH) / 2 : 0
 
   // Track the rendered canvas box so the HTML tooltip overlay maps viewBox
-  // coordinates exactly onto the slice-cropped SVG.
+  // coordinates exactly onto the meet-fitted SVG.
   useEffect(() => {
     const el = canvasRef.current
     if (!el) return
@@ -387,8 +561,8 @@ export function RouteMap({
     const dxPx = e.clientX - d.startClientX
     const dyPx = e.clientY - d.startClientY
     if (Math.hypot(dxPx, dyPx) > 3) d.moved = true
-    // Uniform px-per-viewBox-unit scale for slice/aspect-fill rendering
-    const pxPerUnit = Math.max(rect.width / vbW, rect.height / vbH)
+    // Uniform px-per-viewBox-unit scale for meet/aspect-fit rendering
+    const pxPerUnit = Math.min(rect.width / vbW, rect.height / vbH)
     if (!Number.isFinite(pxPerUnit) || pxPerUnit <= 0) return
     const next = clampPan(
       d.startPanX - dxPx / pxPerUnit,
@@ -499,15 +673,17 @@ export function RouteMap({
       }
       return {
         title: fac?.name ?? n.label,
-        badge: isFac ? formatStatusLabel(opt?.status) : 'Node',
+        badge: isFac ? formatStatusLabel(opt?.status, opt) : 'Node',
         badgeTone:
-          opt?.status === 'qualified'
-            ? 'ok'
-            : opt?.status === 'unverified'
-              ? 'warn'
-              : opt?.status === 'unavailable'
-                ? 'bad'
-                : 'neutral',
+          opt && isExcludedOption(opt)
+            ? 'bad'
+            : opt?.status === 'qualified'
+              ? 'ok'
+              : opt?.status === 'unverified'
+                ? 'warn'
+                : opt?.status === 'unavailable'
+                  ? 'bad'
+                  : 'neutral',
         lines,
       }
     }
@@ -528,8 +704,14 @@ export function RouteMap({
   // Map SVG point to relative percent position for crisp HTML tooltip overlay
   const tooltipStyle = useMemo(() => {
     if (!hover) return undefined
-    const px = ((hover.x - viewX) / viewW) * 100
-    const py = ((hover.y - viewY) / viewH) * 100
+    const px =
+      canvasSize.w > 0 && meetScale > 0
+        ? ((offsetX + ((hover.x - vbX) / vbW) * renderedW) / canvasSize.w) * 100
+        : ((hover.x - vbX) / vbW) * 100
+    const py =
+      canvasSize.h > 0 && meetScale > 0
+        ? ((offsetY + ((hover.y - vbY) / vbH) * renderedH) / canvasSize.h) * 100
+        : ((hover.y - vbY) / vbH) * 100
     const clampedX = Math.max(18, Math.min(82, px))
     const above = py > 34
     return {
@@ -537,7 +719,7 @@ export function RouteMap({
       top: `${Math.max(10, Math.min(90, py))}%`,
       transform: above ? 'translate(-50%, calc(-100% - 14px))' : 'translate(-50%, 16px)',
     } as const
-  }, [hover, viewX, viewY, viewW, viewH])
+  }, [hover, canvasSize.w, canvasSize.h, meetScale, offsetX, offsetY, renderedW, renderedH, vbX, vbY, vbW, vbH])
 
   const posNode = targetNodeId ? CORRIDOR_NODES[targetNodeId] : null
 
@@ -554,8 +736,12 @@ export function RouteMap({
           <span className="ia-chip ia-chip-neutral" style={{ whiteSpace: 'nowrap', flex: '0 0 auto' }}>
             {v.caseId.toUpperCase()} · {posNode?.label ?? 'Unknown'}
           </span>
-          <span className="ia-map-sub" title="Illustrative Mumbai corridor · Simulated local graph">
-            Illustrative corridor · {v.roads?.peak ? 'Peak (1.5×)' : 'Normal traffic'} · Local graph
+          <span
+            className="ia-map-sub"
+            title={`Illustrative Mumbai corridor · ${trafficStatus} · Simulated local graph`}
+            style={closed.length > 0 ? { color: 'var(--critical)', fontWeight: 600 } : undefined}
+          >
+            {trafficStatus} · Illustrative corridor
           </span>
         </div>
         <div className="ia-map-controls" role="toolbar" aria-label="Map controls">
@@ -593,17 +779,17 @@ export function RouteMap({
 
       <div
         ref={canvasRef}
-        className="ia-map-canvas"
+        className="ia-map-canvas ia-rm-viewport"
         style={{
-          position: 'relative',
-          background: schematic ? '#F5F5F0' : '#DAE4E3',
+          background: schematic ? '#F5F5F0' : '#C8D8D7',
           cursor: isDragging ? 'grabbing' : 'grab',
           touchAction: 'none',
         }}
       >
         <svg
+          className="ia-rm-svg"
           viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
-          preserveAspectRatio="xMidYMid slice"
+          preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label={
             'Illustrative Mumbai corridor over simulated directed road graph. ' +
@@ -632,19 +818,35 @@ export function RouteMap({
               patternTransform="rotate(45 0 0)"
               patternUnits="userSpaceOnUse"
             >
-              <rect width="10" height="10" fill="rgba(207, 72, 61, 0.14)" />
+              <rect width="10" height="10" fill="rgba(207, 72, 61, 0.16)" />
               <line x1="0" y1="0" x2="0" y2="10" stroke="#CF483D" strokeWidth="3.2" />
             </pattern>
-            <filter id="ia-rm-soft-shadow" x="-30%" y="-30%" width="160%" height="160%">
-              <feDropShadow dx="0" dy="2" stdDeviation="2.2" floodColor="#123B3A" floodOpacity="0.22" />
+            <pattern
+              id="ia-rm-flood-zone-hatch"
+              width="12"
+              height="12"
+              patternTransform="rotate(-35 0 0)"
+              patternUnits="userSpaceOnUse"
+            >
+              <rect width="12" height="12" fill="rgba(217, 119, 6, 0.13)" />
+              <line x1="0" y1="0" x2="0" y2="12" stroke="rgba(207, 72, 61, 0.34)" strokeWidth="2.2" />
+            </pattern>
+            <filter id="ia-rm-soft-shadow" x="-35%" y="-35%" width="170%" height="170%">
+              <feDropShadow dx="0" dy="2.5" stdDeviation="2.8" floodColor="#0E2E2D" floodOpacity="0.30" />
+            </filter>
+            <filter id="ia-rm-pin-alert-shadow" x="-35%" y="-35%" width="170%" height="170%">
+              <feDropShadow dx="0" dy="2.2" stdDeviation="2.6" floodColor="#7A1F18" floodOpacity="0.28" />
             </filter>
             <filter id="ia-rm-pill-shadow" x="-20%" y="-40%" width="140%" height="180%">
-              <feDropShadow dx="0" dy="1" stdDeviation="1.4" floodColor="#123B3A" floodOpacity="0.14" />
+              <feDropShadow dx="0" dy="1.2" stdDeviation="1.6" floodColor="#0E2E2D" floodOpacity="0.18" />
+            </filter>
+            <filter id="ia-rm-route-shadow" x="-15%" y="-15%" width="130%" height="130%">
+              <feDropShadow dx="0" dy="1.5" stdDeviation="2" floodColor="#0B5C3D" floodOpacity="0.26" />
             </filter>
           </defs>
 
           {/* Horizon background */}
-          <rect x="-400" y="-300" width="1600" height="1050" fill={schematic ? '#F5F5F0' : '#DAE4E3'} />
+          <rect x="-400" y="-300" width="1600" height="1050" fill={schematic ? '#F5F5F0' : '#C8D8D7'} />
 
           {/* Architectural Ivory Atlas backdrop vs Schematic engineering grid */}
           {schematic ? (
@@ -670,29 +872,65 @@ export function RouteMap({
                 width={MAP_WIDTH}
                 height={MAP_HEIGHT}
                 preserveAspectRatio="xMidYMid slice"
+                style={{ filter: 'saturate(1.16) contrast(1.09) brightness(0.97)' }}
               />
-              {/* Subtle warm vignette veil so SVG vectors pop effortlessly over architectural roofs */}
+              {/* Whisper-light veil keeps Mumbai coastline, water, and blocks vivid */}
               <rect
                 x="0"
                 y="0"
                 width={MAP_WIDTH}
                 height={MAP_HEIGHT}
                 fill="#F5F5F0"
-                opacity="0.18"
+                opacity="0.06"
               />
             </g>
           )}
 
+          {/* Subtle Mumbai waterlogging risk context polygon over the low-lying Sion–Kurla corridor */}
+          {closed.length > 0 && (
+            <g pointerEvents="none" aria-hidden="true">
+              <path
+                d="M 358 198 C 366 164, 412 146, 466 146 C 508 146, 536 154, 540 176 C 544 198, 514 216, 470 220 C 420 224, 354 224, 358 198 Z"
+                fill="url(#ia-rm-flood-zone-hatch)"
+                stroke="rgba(207, 72, 61, 0.45)"
+                strokeWidth="1.2"
+                strokeDasharray="4 3"
+              />
+              <g transform="translate(454 209)">
+                <rect
+                  x="-54"
+                  y="-7.5"
+                  width="108"
+                  height="15"
+                  rx="7.5"
+                  fill="rgba(255, 247, 237, 0.92)"
+                  stroke="rgba(207, 72, 61, 0.42)"
+                  strokeWidth="0.9"
+                />
+                <text
+                  y="3"
+                  textAnchor="middle"
+                  fontSize="8.4"
+                  fontWeight="700"
+                  letterSpacing="0.03em"
+                  fill="#9A3412"
+                >
+                  Sion–Kurla low zone
+                </text>
+              </g>
+            </g>
+          )}
+
           {/* Subtle watermark attribution on canvas */}
-          <g pointerEvents="none" opacity={schematic ? 0.72 : 0.85}>
-            <rect x="12" y={MAP_HEIGHT - 28} width="248" height="18" rx="4" fill="#F5F5F0" opacity="0.88" />
-            <text x="19" y={MAP_HEIGHT - 15.5} fontSize="9.5" fontWeight="600" fill="#526461">
+          <g pointerEvents="none" opacity={schematic ? 0.78 : 0.9}>
+            <rect x="12" y={MAP_HEIGHT - 27} width="252" height="18" rx="4" fill="#F5F5F0" opacity="0.9" />
+            <text x="19" y={MAP_HEIGHT - 14.5} fontSize="9.5" fontWeight="600" fill="#526461">
               Illustrative Mumbai corridor · Simulated local graph
             </text>
           </g>
 
-          {/* Curved Bezier directed road edges */}
-          {[...visibleEdges]
+          {/* Road edges: deduplicated whisper-quiet hairlines in Atlas mode; all 16 directed lanes in Schematic mode */}
+          {[...displayedEdges]
             .sort((a, b) => overlayRank(a.id) - overlayRank(b.id))
             .map((e) => {
               const g = edgeGeoms.get(e.id)
@@ -701,18 +939,33 @@ export function RouteMap({
               const isPreview = !isActive && Boolean(previewRoute?.edges.includes(e.id))
               const isClosed = closed.includes(e.id)
               const isHovered = hover?.kind === 'edge' && hover.id === e.id
+              const isAtlasBg = !schematic && !isActive && !isPreview && !isClosed && !isHovered
 
               const strokeColor = isClosed
                 ? '#CF483D'
                 : isActive
-                  ? '#237B57'
+                  ? '#0F7A52'
                   : isPreview
-                    ? '#6B7F94'
-                    : schematic
-                      ? '#9FB0AA'
-                      : '#9AAEA7'
-              const coreWidth = isActive ? 5.2 : isPreview ? 3.8 : isClosed ? 3.6 : isHovered ? 4 : 2.6
-              const casingWidth = coreWidth + (schematic ? 3.5 : 4.8)
+                    ? '#5C728A'
+                    : isAtlasBg
+                      ? '#9FB0AC'
+                      : isHovered && !schematic
+                        ? '#4B635E'
+                        : '#8FA29C'
+              const coreWidth = isClosed
+                ? 3.8
+                : isActive
+                  ? 5.4
+                  : isPreview
+                    ? 3.8
+                    : isAtlasBg
+                      ? 1.7
+                      : isHovered
+                        ? 3
+                        : 2.5
+              const showCasing = schematic || isActive || isPreview || isClosed
+              const casingWidth = coreWidth + (isActive ? 4.2 : isPreview ? 3.8 : 3.4)
+              const showArrow = schematic || isActive || isPreview || isClosed
 
               return (
                 <g
@@ -726,29 +979,43 @@ export function RouteMap({
                   </title>
 
                   {/* Wide invisible hit target for easy hovering */}
-                  <path d={g.d} fill="none" stroke="transparent" strokeWidth="18" strokeLinecap="round" />
+                  <path d={g.d} fill="none" stroke="transparent" strokeWidth="16" strokeLinecap="round" />
 
-                  {/* Hatched flood / closure ribbon tracing the curved road */}
+                  {/* Hatched flood / closure ribbon tracing the corridor */}
                   {isClosed && (
                     <path
                       d={g.d}
                       fill="none"
                       stroke="url(#ia-rm-flood-hatch)"
-                      strokeWidth="16"
+                      strokeWidth="15"
                       strokeLinecap="round"
                       opacity="0.88"
                     />
                   )}
 
-                  {/* Crisp white halo casing under active/preview/base routes */}
-                  <path
-                    d={g.d}
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeWidth={casingWidth}
-                    strokeLinecap="round"
-                    opacity={isActive || isPreview ? 0.96 : schematic ? 0.7 : 0.88}
-                  />
+                  {/* Crisp white halo casing only for highlighted routes (and all edges in Schematic mode) */}
+                  {showCasing && (
+                    <path
+                      d={g.d}
+                      fill="none"
+                      stroke="#FFFFFF"
+                      strokeWidth={casingWidth}
+                      strokeLinecap="round"
+                      opacity={isActive || isPreview ? 0.96 : isClosed ? 0.92 : 0.72}
+                    />
+                  )}
+
+                  {/* Hover soft highlight ring */}
+                  {isHovered && !isClosed && (
+                    <path
+                      d={g.d}
+                      fill="none"
+                      stroke={strokeColor}
+                      strokeWidth={coreWidth + 5}
+                      strokeLinecap="round"
+                      opacity="0.2"
+                    />
+                  )}
 
                   {/* Main corridor stroke */}
                   <path
@@ -756,8 +1023,10 @@ export function RouteMap({
                     fill="none"
                     stroke={strokeColor}
                     strokeWidth={coreWidth}
-                    strokeDasharray={isClosed ? '7 5' : isPreview ? '8 6' : undefined}
+                    strokeDasharray={isClosed ? '7 5' : isPreview ? '7 5.5' : undefined}
                     strokeLinecap="round"
+                    opacity={isAtlasBg ? 0.52 : 1}
+                    filter={isActive && !isClosed ? 'url(#ia-rm-route-shadow)' : undefined}
                   />
 
                   {/* Animated directional dash pulse on approved active route */}
@@ -766,7 +1035,7 @@ export function RouteMap({
                       d={g.d}
                       fill="none"
                       stroke="#E9F9F1"
-                      strokeWidth="2.2"
+                      strokeWidth="2.1"
                       strokeDasharray="6 12"
                       strokeLinecap="round"
                       className="ia-rm-flow"
@@ -774,35 +1043,25 @@ export function RouteMap({
                     />
                   )}
 
-                  {/* Hover highlight ring */}
-                  {isHovered && !isClosed && (
-                    <path
-                      d={g.d}
-                      fill="none"
-                      stroke={strokeColor}
-                      strokeWidth={coreWidth + 4}
-                      strokeLinecap="round"
-                      opacity="0.22"
-                    />
+                  {/* Directional chevron (all edges in Schematic; active/preview/closed only in Atlas) */}
+                  {showArrow && (
+                    <g transform={`translate(${g.chevron.x.toFixed(1)} ${g.chevron.y.toFixed(1)}) rotate(${g.chevronAngle.toFixed(1)})`}>
+                      {isClosed ? (
+                        <g>
+                          <circle r="7.2" fill="#FFFFFF" stroke="#CF483D" strokeWidth="1.6" />
+                          <path stroke="#CF483D" strokeWidth="2.2" strokeLinecap="round" d="M-3.3 -3.3L3.3 3.3M-3.3 3.3L3.3 -3.3" />
+                        </g>
+                      ) : (
+                        <path
+                          d={isActive ? 'M-4.6 -4.6L5.2 0L-4.6 4.6L-2.2 0Z' : 'M-4.4 -4.4L4.8 0L-4.4 4.4L-2.1 0Z'}
+                          fill={isActive ? '#123B3A' : strokeColor}
+                          stroke="#FFFFFF"
+                          strokeWidth="1.1"
+                          strokeLinejoin="round"
+                        />
+                      )}
+                    </g>
                   )}
-
-                  {/* Directional chevron or X closure marker */}
-                  <g transform={`translate(${g.chevron.x.toFixed(1)} ${g.chevron.y.toFixed(1)}) rotate(${g.chevronAngle.toFixed(1)})`}>
-                    {isClosed ? (
-                      <g>
-                        <circle r="7.5" fill="#FFFFFF" stroke="#CF483D" strokeWidth="1.6" />
-                        <path stroke="#CF483D" strokeWidth="2.3" strokeLinecap="round" d="M-3.5 -3.5L3.5 3.5M-3.5 3.5L3.5 -3.5" />
-                      </g>
-                    ) : (
-                      <path
-                        d="M-5 -5.2L5.5 0L-5 5.2L-2.4 0Z"
-                        fill={isActive ? '#123B3A' : strokeColor}
-                        stroke="#FFFFFF"
-                        strokeWidth="1.1"
-                        strokeLinejoin="round"
-                      />
-                    )}
-                  </g>
                 </g>
               )
             })}
@@ -813,7 +1072,8 @@ export function RouteMap({
             const g = e ? edgeGeoms.get(id) : null
             if (!e || !g) return null
             const text = getClosedEdgeLabel(id)
-            const pw = text === 'FLOODED' ? 68 : 62
+            const pw = Math.round((text === 'FLOODED' ? 68 : 62) * uiScale)
+            const ph = Math.round(19 * uiScale)
             return (
               <g
                 key={'lbl-' + id}
@@ -821,8 +1081,8 @@ export function RouteMap({
                 pointerEvents="none"
                 filter="url(#ia-rm-pill-shadow)"
               >
-                <rect x={-pw / 2} y="-10" width={pw} height="19" rx="9.5" fill="#CF483D" stroke="#FFFFFF" strokeWidth="1.5" />
-                <text y="3.2" textAnchor="middle" fontSize="9.2" fontWeight="800" letterSpacing="0.06em" fill="#FFFFFF">
+                <rect x={-pw / 2} y={-ph / 2} width={pw} height={ph} rx={ph / 2} fill="#CF483D" stroke="#FFFFFF" strokeWidth="1.5" />
+                <text y={compactMap ? 4.2 : 3.2} textAnchor="middle" fontSize={compactMap ? 11.4 : 9.2} fontWeight="800" letterSpacing="0.06em" fill="#FFFFFF">
                   {text}
                 </text>
               </g>
@@ -856,33 +1116,57 @@ export function RouteMap({
             </g>
           )}
 
-          {/* Facility & junction nodes with collision-free pill labels (D-10) */}
+          {/* Facility hero pins with inline status + ETA pills; quieter muted junction labels */}
           {visibleNodes.map((n) => {
             const opt = v.decision?.options.find((o) => o.id === n.id)
+            const isExcluded = isExcludedOption(opt)
             const isDest = n.id === v.destination
             const isPreview = n.id === previewTarget && !isDest
             const isFacility = isFacilityNode(n.id)
             const isClickable = isFacility && Boolean(onSelectFacility)
             const isHovered = hover?.kind === 'node' && hover.id === n.id
-            const ringColor = isDest
-              ? '#237B57'
-              : opt?.status === 'qualified'
-                ? '#237B57'
-                : opt?.status === 'unverified'
-                  ? '#B7791F'
-                  : opt?.status === 'unavailable'
-                    ? '#CF483D'
-                    : '#4A605D'
+            const ringColor = isExcluded
+              ? '#C5392E'
+              : isDest
+                ? '#0F7A52'
+                : opt?.status === 'qualified'
+                  ? '#0F7A52'
+                  : opt?.status === 'unverified'
+                    ? '#B7791F'
+                    : opt?.status === 'unavailable'
+                      ? '#CF483D'
+                      : '#4A605D'
 
-            const pillW = estimatePillWidth(n.label)
-            const pillX =
+            const badge = isFacility ? getFacilityBadge(opt) : null
+            const badgeColor =
+              badge?.tone === 'ok'
+                ? '#0F7A52'
+                : badge?.tone === 'warn'
+                  ? '#A16812'
+                  : badge?.tone === 'bad'
+                    ? '#C5392E'
+                    : '#526461'
+            const pillText = badge ? `${n.label} · ${badge.text}` : n.label
+            const pillW = estimatePillWidth(pillText, uiScale)
+            const pillH = compactMap ? 26 : 21
+            const rawPillX =
               n.labelOffset.anchor === 'end'
                 ? n.labelOffset.dx - pillW
                 : n.labelOffset.anchor === 'start'
                   ? n.labelOffset.dx
                   : n.labelOffset.dx - pillW / 2
-            const pillY = n.labelOffset.dy - 9.5
+            const pillX = Math.max(8 - n.x, Math.min(MAP_WIDTH - 8 - pillW - n.x, rawPillX))
+            const pillY = n.labelOffset.dy - pillH / 2
             const textX = pillX + pillW / 2
+            const pillStroke = isExcluded
+              ? '#DF9B95'
+              : isDest
+                ? '#0F7A52'
+                : opt?.status === 'unavailable'
+                  ? '#E5B8B4'
+                  : opt?.status === 'unverified'
+                    ? '#E5CD9A'
+                    : '#B8C9C3'
 
             return (
               <g
@@ -893,7 +1177,7 @@ export function RouteMap({
                 tabIndex={isClickable ? 0 : undefined}
                 aria-label={
                   isFacility
-                    ? `${n.label}, ${formatStatusLabel(opt?.status)}${opt?.latest != null ? `, ETA ${time(opt.earliest)} to ${time(opt.latest)}` : ''}${isClickable ? '. Click to preview.' : ''}`
+                    ? `${n.label}, ${formatStatusLabel(opt?.status, opt)}${opt?.latest != null ? `, ETA ${time(opt.earliest)} to ${time(opt.latest)}` : ''}${isClickable ? '. Click to preview.' : ''}`
                     : n.label
                 }
                 onClick={isClickable ? () => handleFacilityActivate(n.id) : undefined}
@@ -921,64 +1205,156 @@ export function RouteMap({
                     {/* Outer status ring (r=22 clearance guaranteed for all labels) */}
                     {(isDest || isPreview || isHovered) && (
                       <circle
-                        r="22"
-                        fill={isDest ? 'rgba(35, 123, 87, 0.10)' : 'rgba(107, 127, 148, 0.10)'}
-                        stroke={isDest ? '#237B57' : '#6B7F94'}
-                        strokeWidth={isDest ? 2.2 : 1.8}
+                        r={compactMap ? 24 : 22}
+                        fill={
+                          isExcluded
+                            ? 'rgba(197, 57, 46, 0.14)'
+                            : isDest
+                              ? 'rgba(15, 122, 82, 0.14)'
+                              : 'rgba(92, 114, 138, 0.12)'
+                        }
+                        stroke={isExcluded ? '#C5392E' : isDest ? '#0F7A52' : '#5C728A'}
+                        strokeWidth={isDest ? 2.4 : 1.8}
                         strokeDasharray={isPreview ? '4 3' : undefined}
                       />
                     )}
                     <circle
-                      r={isDest ? 15 : 13}
-                      fill={isDest ? '#123B3A' : '#FFFFFF'}
+                      r={isDest ? (compactMap ? 18 : 15) : compactMap ? 15.5 : 13}
+                      fill={isDest && !isExcluded ? '#0F4D3F' : '#FFFFFF'}
                       stroke={ringColor}
-                      strokeWidth="3.2"
-                      filter="url(#ia-rm-soft-shadow)"
+                      strokeWidth="3.3"
+                      filter={isExcluded ? 'url(#ia-rm-pin-alert-shadow)' : 'url(#ia-rm-soft-shadow)'}
                     />
                     <text
-                      y="4.2"
+                      y={compactMap ? 5.2 : 4.2}
                       textAnchor="middle"
-                      fontSize="12"
+                      fontSize={compactMap ? 14.5 : 12}
                       fontWeight="800"
-                      fill={isDest ? '#FFFFFF' : '#263331'}
+                      fill={isDest && !isExcluded ? '#FFFFFF' : '#263331'}
                       pointerEvents="none"
                     >
                       {n.id}
                     </text>
+
+                    {/* Scannable hospital pill label with inline status + ETA */}
+                    <g pointerEvents="none" filter="url(#ia-rm-pill-shadow)">
+                      <rect
+                        x={pillX}
+                        y={pillY}
+                        width={pillW}
+                        height={pillH}
+                        rx={pillH / 2}
+                        fill="#FFFFFF"
+                        fillOpacity="0.97"
+                        stroke={pillStroke}
+                        strokeWidth={isDest ? 1.5 : 1.1}
+                      />
+                      <text
+                        x={textX}
+                        y={n.labelOffset.dy + (compactMap ? 4.6 : 3.6)}
+                        textAnchor="middle"
+                        fontSize={compactMap ? 13.2 : 10.4}
+                        fontWeight="700"
+                        fill="#1F2E2C"
+                      >
+                        {n.label}
+                        {badge && (
+                          <>
+                            <tspan fill="#94A6A1" fontWeight="600">
+                              {' · '}
+                            </tspan>
+                            <tspan fill={badgeColor} fontWeight="700">
+                              {badge.text}
+                            </tspan>
+                          </>
+                        )}
+                      </text>
+                    </g>
                   </>
                 ) : (
-                  <g filter="url(#ia-rm-soft-shadow)">
-                    <circle r="7.5" fill="#FFFFFF" stroke="#4A605D" strokeWidth="2.8" />
-                    <circle r="2.4" fill="#4A605D" />
-                  </g>
-                )}
+                  <>
+                    <g opacity={schematic ? 1 : 0.92}>
+                      <circle
+                        r={schematic ? 7 : 5.5}
+                        fill="#FFFFFF"
+                        stroke={schematic ? '#4A605D' : '#6F827E'}
+                        strokeWidth={schematic ? 2.6 : 2}
+                      />
+                      <circle r={schematic ? 2.3 : 1.8} fill={schematic ? '#4A605D' : '#6F827E'} />
+                    </g>
 
-                {/* Soft Ivory Atlas pill halo label offset cleanly from r=22 rings */}
-                <g pointerEvents="none" filter="url(#ia-rm-pill-shadow)">
-                  <rect
-                    x={pillX}
-                    y={pillY}
-                    width={pillW}
-                    height="19"
-                    rx="9.5"
-                    fill="#F5F5F0"
-                    fillOpacity="0.95"
-                    stroke={isDest ? '#237B57' : '#CBD7D2'}
-                    strokeWidth={isDest ? 1.3 : 1}
-                  />
-                  <text
-                    x={textX}
-                    y={n.labelOffset.dy + 3.4}
-                    textAnchor="middle"
-                    fontSize="10.8"
-                    fontWeight="700"
-                    fill="#1F2E2C"
-                  >
-                    {n.label}
-                  </text>
-                </g>
+                    {/* Quiet haloed junction label so hospitals stay the visual heroes */}
+                    <text
+                      x={n.labelOffset.dx}
+                      y={n.labelOffset.dy + (compactMap ? 4.2 : 3.2)}
+                      textAnchor={n.labelOffset.anchor}
+                      fontSize={compactMap ? 12.6 : 10}
+                      fontWeight="600"
+                      fill="#5A6D69"
+                      stroke="#F5F5F0"
+                      strokeWidth="4"
+                      strokeLinejoin="round"
+                      style={{ paintOrder: 'stroke fill' }}
+                      pointerEvents="none"
+                    >
+                      {n.label}
+                    </text>
+                  </>
+                )}
               </g>
             )
+          })}
+
+          {/* Subtle ghost unit badges for secondary active cases in the queue */}
+          {Array.from(otherCasesByNode.entries()).map(([nodeId, list]) => {
+            const node = CORRIDOR_NODES[nodeId]
+            if (!node) return null
+            const baseOffset = GHOST_UNIT_OFFSETS[nodeId] ?? { dx: 18, dy: 24 }
+            return list.map((c, idx) => {
+              const badgeStroke = ['BREACH', 'DECLINED', 'WITHDRAWN', 'EXPIRED', 'ROUTE_UNRESOLVED'].includes(c.coverage)
+                ? '#CF483D'
+                : c.coverage === 'TIGHT'
+                  ? '#B7791F'
+                  : '#6B7F94'
+              const label = (c.ambulance || c.caseId).toUpperCase()
+              const shortLabel = label.length > 8 ? c.caseId.toUpperCase() : label
+              const gw = Math.max(40, Math.ceil(shortLabel.length * 5.8 + 16))
+              const gx = Math.max(8, Math.min(MAP_WIDTH - gw - 8, node.x + baseOffset.dx - gw / 2))
+              const gy = Math.max(8, Math.min(MAP_HEIGHT - 22, node.y + baseOffset.dy + idx * 17))
+              return (
+                <g
+                  key={'ghost-' + c.caseId}
+                  transform={`translate(${gx.toFixed(1)} ${gy.toFixed(1)})`}
+                  opacity="0.88"
+                >
+                  <title>
+                    {c.caseId.toUpperCase()} ({c.ambulance}) · {c.coverage}
+                    {c.destination ? ` → ${c.destination}` : ''}
+                  </title>
+                  <rect
+                    width={gw}
+                    height="15"
+                    rx="7.5"
+                    fill="#FFFFFF"
+                    fillOpacity="0.92"
+                    stroke={badgeStroke}
+                    strokeWidth="1.2"
+                    strokeDasharray="3 2"
+                  />
+                  <circle cx="7" cy="7.5" r="2.6" fill={badgeStroke} />
+                  <text
+                    x={gw / 2 + 4}
+                    y="10.4"
+                    textAnchor="middle"
+                    fontSize="8.6"
+                    fontWeight="700"
+                    fill="#384947"
+                  >
+                    {shortLabel}
+                  </text>
+                </g>
+              )
+            })
           })}
 
           {/* Iconic isometric cutout ambulance PNG with smooth corridor interpolation */}
@@ -1142,6 +1518,15 @@ export function RouteMap({
           <span>
             <i className="ia-lg-dot" /> {posNode?.label ?? '—'} · {time(v.positionAt)}
           </span>
+          {otherActiveCases.length > 0 && (
+            <span
+              className="ia-chip ia-chip-neutral"
+              style={{ fontSize: 10.5, padding: '1px 7px', whiteSpace: 'nowrap' }}
+              title="Other active incidents in the dispatch queue"
+            >
+              +{otherActiveCases.length} active in queue
+            </span>
+          )}
         </div>
         <div className="ia-map-eta">
           {activeRoute ? (

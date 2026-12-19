@@ -81,8 +81,10 @@ function Workspace({
   useEffect(() => {
     let alive = true
     let polling = false
+    let terminal = false
+    let timer: ReturnType<typeof setInterval> | undefined
     async function poll() {
-      if (!alive) return
+      if (!alive || terminal) return
       const n = ++request.current
       const stale = () => !alive || request.current !== n
       try {
@@ -111,6 +113,10 @@ function Workspace({
           setView(undefined)
           setFamily(undefined)
           setError(token !== null ? 'Tracking link invalid or expired.' : data.error)
+          if (token !== null && (response.status === 404 || response.status === 403)) {
+            terminal = true
+            if (timer) clearInterval(timer)
+          }
           return
         }
         setError('')
@@ -141,7 +147,7 @@ function Workspace({
     }
     refresh.current = poll
     async function auto() {
-      if (lock.current || polling) return
+      if (lock.current || polling || terminal) return
       polling = true
       try {
         await poll()
@@ -152,11 +158,11 @@ function Workspace({
     if (mobile && 'serviceWorker' in navigator)
       navigator.serviceWorker.register('/sw.js').catch(() => setRecovery('Offline reload unavailable.'))
     void auto()
-    const timer = setInterval(auto, 2000)
+    timer = setInterval(auto, 2000)
     window.addEventListener('online', auto)
     return () => {
       alive = false
-      clearInterval(timer)
+      if (timer) clearInterval(timer)
       window.removeEventListener('online', auto)
     }
   }, [mobile, id, url, token])
@@ -261,10 +267,23 @@ function Workspace({
             <h1>{roles[role]}</h1>
           </div>
           <div className="ia-topbar-meta">
-            <span>
-              {v?.journey ?? '—'} · v{v?.version ?? '—'}
-            </span>
-            <strong className="ia-clock">SIM {time(v?.now)} IST</strong>
+            {v && (
+              <>
+                <span>
+                  {v.journey === 'open'
+                    ? 'Coordinating'
+                    : v.journey === 'enroute'
+                      ? 'En route'
+                      : v.journey === 'arrived'
+                        ? 'Arrived'
+                        : v.journey === 'handoff'
+                          ? 'Handed over'
+                          : 'Cancelled'}{' '}
+                  · v{v.version}
+                </span>
+                <strong className="ia-clock">SIM {time(v.now)} IST</strong>
+              </>
+            )}
             <span className="ia-chip ia-chip-neutral">Simulated · Local</span>
           </div>
         </header>
@@ -274,15 +293,71 @@ function Workspace({
             Offline · {v ? 'Last known state only.' : 'No assignment available.'} Contact dispatch.
           </p>
         )}
-        {error && (
-          <p className="ia-notice" role="alert">
-            {error} · <a href={roleUrl(role, 'aw01', facility)}>Return to aw01</a>
-          </p>
+        {error && !v ? (
+          <section className="ia-empty-state" role="alert">
+            <div className="ia-card ia-empty-card">
+              <span className="ia-chip ia-chip-warn" style={{ alignSelf: 'flex-start' }}>
+                {error === 'FACILITY_NOT_IN_SCENARIO' ? 'Scenario mismatch' : 'Unavailable'}
+              </span>
+              <h2>
+                {error === 'FACILITY_NOT_IN_SCENARIO'
+                  ? `Facility ${facility} is not active in this scenario`
+                  : 'Workspace could not be loaded'}
+              </h2>
+              <p className="ia-muted">
+                {error === 'FACILITY_NOT_IN_SCENARIO'
+                  ? 'The standard Mumbai corridor runs 3 facilities (A · BKC, B · Sion, C · Chembur). Switch to a 4-facility specialty preset (e.g. Stroke) in Simulation Lab to open Desk D · Parel.'
+                  : error}
+              </p>
+              <div className="ia-row-actions">
+                <a
+                  className="ia-btn-primary"
+                  href={roleUrl(role, 'aw01', error === 'FACILITY_NOT_IN_SCENARIO' ? 'B' : facility)}
+                >
+                  {error === 'FACILITY_NOT_IN_SCENARIO' ? 'Open Desk B · Sion' : 'Return to AW01'}
+                </a>
+                <a className="ia-btn-secondary" href="/?role=simulation">
+                  Open Simulation Lab
+                </a>
+                <a className="ia-btn-sm" href="/#seats">
+                  All roles
+                </a>
+              </div>
+            </div>
+          </section>
+        ) : (
+          error && (
+            <p className="ia-notice" role="alert">
+              <span>
+                {error === 'FACILITY_NOT_IN_SCENARIO'
+                  ? `Facility ${facility} is only available in 4-facility specialty scenarios.`
+                  : error}
+              </span>
+              <a
+                className="ia-btn-sm"
+                href={roleUrl(role, 'aw01', error === 'FACILITY_NOT_IN_SCENARIO' ? 'B' : facility)}
+              >
+                {error === 'FACILITY_NOT_IN_SCENARIO' ? 'Open Desk B' : 'Return to aw01'}
+              </a>
+            </p>
+          )
         )}
         {writeError && (
           <p className="ia-notice" role="alert">
             {writeError} <button onClick={() => setWriteError('')}>Dismiss</button>
           </p>
+        )}
+
+        {director && v && (
+          <DemoDirector
+            v={v}
+            caseId={id}
+            split={split}
+            busyExternal={busy}
+            onToggleSplit={() => setSplit((s) => !s)}
+            onRefresh={() => refresh.current()}
+            onClose={() => setDirector(false)}
+          />
         )}
 
         {v ? (
@@ -311,18 +386,6 @@ function Workspace({
           </fieldset>
         ) : (
           !error && !offline && <p className="splash">Opening case…</p>
-        )}
-
-        {director && (
-          <DemoDirector
-            v={v}
-            caseId={id}
-            split={split}
-            busyExternal={busy}
-            onToggleSplit={() => setSplit((s) => !s)}
-            onRefresh={() => refresh.current()}
-            onClose={() => setDirector(false)}
-          />
         )}
       </main>
     </div>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import type { View } from '../src/view.ts'
+import type { CaseSummary, View } from '../src/view.ts'
 import {
   codes,
   MIN,
@@ -14,7 +14,7 @@ import {
 import { nodes } from '../src/roads.ts'
 import { eta, replyTime, roleUrl, time, type Send } from './shared'
 import { RouteMap } from './RouteMap'
-import { coverageBadge, WindowBar } from './WindowBar'
+import { coverageBadge, formatMargin, WindowBar } from './WindowBar'
 import {
   RESOURCE_GROUPS,
   RESOURCE_META,
@@ -375,6 +375,18 @@ export function DispatchWorkspace({
 
   const splitFacility = v.destination ?? d.best ?? 'B'
 
+  const caseSummaries: CaseSummary[] | null = v.cases ?? null
+  const totalCaseCount = caseSummaries?.length ?? v.caseIds?.length ?? 1
+
+  useEffect(() => {
+    if (totalCaseCount > 1) setQueueOpen(true)
+  }, [totalCaseCount])
+
+  useEffect(() => {
+    const next = v.destination ?? d.best ?? v.facilities?.[0]?.id
+    if (next) setPhoneFacility(next)
+  }, [v.destination, v.caseId])
+
   useEffect(() => {
     if (!split) {
       setSplitDesk(null)
@@ -441,22 +453,38 @@ export function DispatchWorkspace({
 
   const primaryAction = (() => {
     if (isClosed(v)) return null
-    if (w.coverage === 'BREACH' && v.destination && w.suggestedThrough) {
-      return (
-        <button
-          type="button"
-          className="ia-btn-primary"
-          onClick={() =>
-            send({
-              type: 'reconfirm',
-              facility: v.destination!,
-              alertId: v.alert?.id,
-            })
-          }
-        >
-          Ask {v.destination} to extend to {time(w.suggestedThrough)}
-        </button>
-      )
+    if (w.coverage === 'BREACH' && v.destination) {
+      if (v.alert?.status === 'reconfirm') {
+        if (d.backup) {
+          return (
+            <button
+              type="button"
+              className="ia-btn-primary"
+              onClick={() => send({ type: 'approve', facility: d.backup! })}
+            >
+              Divert to {d.backup}
+            </button>
+          )
+        }
+        return null
+      }
+      if (v.alert?.status === 'accepted' && w.suggestedThrough) {
+        return (
+          <button
+            type="button"
+            className="ia-btn-primary"
+            onClick={() =>
+              send({
+                type: 'reconfirm',
+                facility: v.destination!,
+                alertId: v.alert?.id,
+              })
+            }
+          >
+            Ask {v.destination} to extend to {time(w.suggestedThrough)}
+          </button>
+        )
+      }
     }
     if (w.coverage === 'UNCONFIRMED' && !v.destination && d.best) {
       return (
@@ -500,20 +528,46 @@ export function DispatchWorkspace({
     return null
   })()
 
-  const secondaryAction =
-    w.coverage === 'BREACH' && d.backup ? (
-      <button
-        type="button"
-        className="ia-btn-secondary"
-        onClick={() => send({ type: 'approve', facility: d.backup! })}
-      >
-        Approve {d.backup}
-      </button>
-    ) : null
+  const secondaryAction = (() => {
+    if (isClosed(v)) return null
+    if (w.coverage === 'BREACH' && v.destination && v.alert?.status === 'reconfirm') {
+      return (
+        <span className="ia-chip ia-chip-warn" role="status">
+          Extension requested — awaiting Desk {v.destination}
+        </span>
+      )
+    }
+    if (w.coverage === 'BREACH' && v.alert?.status === 'accepted' && d.backup) {
+      return (
+        <button
+          type="button"
+          className="ia-btn-secondary"
+          onClick={() => send({ type: 'approve', facility: d.backup! })}
+        >
+          Divert to {d.backup}
+        </button>
+      )
+    }
+    return null
+  })()
 
+  const queueQuery = queueSearch.trim().toLowerCase()
+  const filteredSummaryCases = caseSummaries
+    ? caseSummaries.filter((c) => {
+        if (!queueQuery) return true
+        return (
+          c.caseId.toLowerCase().includes(queueQuery) ||
+          c.ambulance.toLowerCase().includes(queueQuery) ||
+          (c.destination ?? '').toLowerCase().includes(queueQuery) ||
+          c.coverage.toLowerCase().includes(queueQuery) ||
+          c.position.toLowerCase().includes(queueQuery)
+        )
+      })
+    : null
   const filteredCases = (v.caseIds ?? [v.caseId]).filter((id) =>
-    id.toLowerCase().includes(queueSearch.trim().toLowerCase()),
+    id.toLowerCase().includes(queueQuery),
   )
+  const visibleQueueCount = filteredSummaryCases ? filteredSummaryCases.length : filteredCases.length
   const inspected = d.options.find((o) => o.id === inspectId) ?? currentOption
 
   const splitAcceptUntil = splitDesk ? computeSplitAcceptUntil(splitDesk, splitFacility) : null
@@ -537,15 +591,49 @@ export function DispatchWorkspace({
     (splitAlert && ['sent', 'received', 'reconfirm', 'timeout'].includes(splitAlert.status)
       ? splitAlert.replyBy
       : null)
+  const splitIsAccepted = splitAlert?.status === 'accepted'
   const splitReplyByLabel =
     splitReplyBy != null
       ? replyTime(splitReplyBy)
-      : splitAlert?.status === 'accepted'
-        ? 'Committed'
+      : splitIsAccepted
+        ? 'Active'
         : '—'
+  const splitReplyByHeading = splitIsAccepted && splitReplyBy == null ? 'Commitment' : 'Reply by'
   const splitOptionNote = splitOption?.reasons.find(
     (r) => !splitRequired.some((resource) => r.startsWith(`${resource} `)),
   )
+  const splitMargin =
+    splitCommittedThrough != null && splitDesk?.eta?.[1] != null
+      ? (splitCommittedThrough - splitDesk.eta[1]) / MIN
+      : null
+  const splitLiveBadge = (() => {
+    if (!splitAlert) return null
+    if (splitAlert.status === 'reconfirm') {
+      return {
+        cls: 'ia-band-bad',
+        text:
+          splitMargin != null
+            ? `▲ ${formatMargin(splitMargin)} RECONFIRM`
+            : '▲ RECONFIRM',
+      }
+    }
+    if (splitAlert.status === 'accepted') {
+      if (splitMargin != null && splitMargin < 0) {
+        return { cls: 'ia-band-bad', text: `▲ ${formatMargin(splitMargin)} BREACH` }
+      }
+      if (splitMargin != null && splitMargin <= 2) {
+        return { cls: 'ia-band-warn', text: `◐ ${formatMargin(splitMargin)} TIGHT` }
+      }
+      if (splitMargin != null) {
+        return { cls: 'ia-band-ok', text: `✓ ${formatMargin(splitMargin)} COVERED` }
+      }
+      return { cls: 'ia-band-ok', text: '✓ ACCEPTED' }
+    }
+    if (['sent', 'received'].includes(splitAlert.status)) {
+      return { cls: 'ia-band-warn', text: '○ AWAITING REPLY' }
+    }
+    return { cls: 'ia-band-muted', text: `■ ${splitAlert.status.toUpperCase()}` }
+  })()
 
   const gridStyle = split
     ? { gridTemplateColumns: 'minmax(0, 1fr) 310px 260px' }
@@ -553,8 +641,89 @@ export function DispatchWorkspace({
       ? { gridTemplateColumns: 'minmax(0, 1fr) 330px' }
       : undefined
 
+  const optionRank = (o: Option) => {
+    const isDest = v.destination === o.id
+    if (o.status === 'qualified') return isDest ? 0 : 1
+    if (isDest) return 2
+    if (o.status === 'unverified') return 3
+    return 4
+  }
+  const sortedOptions = [...d.options].sort(
+    (a, b) =>
+      optionRank(a) - optionRank(b) ||
+      (a.handoff ?? Infinity) - (b.handoff ?? Infinity) ||
+      a.id.localeCompare(b.id, 'en'),
+  )
+
   return (
     <div className="ia-command-layout">
+      <style>{`
+        .ia-subbar-group {
+          display: inline-flex;
+          align-items: center;
+          flex-wrap: wrap;
+          max-width: 100%;
+          gap: 2px;
+          padding: 2px;
+          border-radius: 8px;
+          background: var(--surface-subtle, #f8faf8);
+          border: 1px solid var(--border-subtle, #e5ebe8);
+        }
+        .ia-subbar-group > .ia-btn-sm {
+          border-color: transparent;
+          background: transparent;
+          box-shadow: none;
+          min-height: 24px;
+          padding: 2px 7px;
+        }
+        .ia-subbar-group > .ia-btn-sm:hover:not(:disabled) {
+          background: var(--surface, #ffffff);
+          border-color: var(--border, #d5dfda);
+        }
+        .ia-subbar-group > .ia-btn-sm.is-active {
+          background: var(--forest, #123b3a);
+          border-color: var(--forest, #123b3a);
+          color: #ffffff;
+        }
+        .ia-provenance-strip {
+          display: flex;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 5px;
+          padding: 2px 0 0;
+          min-width: 0;
+        }
+        .ia-prov-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          font-size: 11px;
+          line-height: 1.25;
+          font-weight: 600;
+          padding: 2px 8px;
+          border-radius: 999px;
+          border: 1px solid #d5dfda;
+          background: #f4f7f5;
+          color: #3d4f4c;
+          white-space: nowrap;
+        }
+        .ia-prov-pill.is-map {
+          background: #e8f5ee;
+          border-color: #b7dcc8;
+          color: #0f6242;
+        }
+        .ia-prov-pill.is-sim {
+          background: #fdf4e3;
+          border-color: #ebd09a;
+          color: #8a560b;
+        }
+        .ia-prov-pill.is-monsoon-active {
+          background: #fdeceb;
+          border-color: #eab5b0;
+          color: #a93228;
+          font-weight: 700;
+        }
+      `}</style>
       {/* Compact workstation subbar */}
       <div className="ia-subbar">
         <div className="ia-subbar-left">
@@ -566,7 +735,7 @@ export function DispatchWorkspace({
             title={queueOpen ? 'Collapse case queue' : 'Show case queue'}
             style={{ display: split ? 'none' : undefined }}
           >
-            {queueOpen ? 'Hide queue' : `Queue (${filteredCases.length})`}
+            {queueOpen ? 'Hide queue' : `Queue (${visibleQueueCount})`}
           </button>
           <span className="ia-chip ia-chip-neutral">{v.caseId.toUpperCase()}</span>
           <span style={{ fontSize: 12.5 }}>
@@ -593,7 +762,14 @@ export function DispatchWorkspace({
             <button
               type="button"
               className={'ia-btn-sm' + (drawer === 'phone' ? ' is-active' : '')}
-              onClick={() => setDrawer(drawer === 'phone' ? 'none' : 'phone')}
+              onClick={() => {
+                if (drawer !== 'phone') {
+                  setPhoneFacility(v.destination ?? d.best ?? v.facilities?.[0]?.id ?? 'B')
+                  setDrawer('phone')
+                } else {
+                  setDrawer('none')
+                }
+              }}
             >
               Phone verify
             </button>
@@ -601,8 +777,8 @@ export function DispatchWorkspace({
 
           <span aria-hidden="true" style={{ width: 1, height: 18, background: 'var(--border)' }} />
 
-          {/* Group: Family link (single Create family link button) */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          {/* Group: Family link (single cohesive pill cluster, direct clickable actions) */}
+          <div className="ia-subbar-group" role="group" aria-label="Family sharing controls">
             <button
               type="button"
               className={'ia-btn-sm' + (drawer === 'family' ? ' is-active' : '')}
@@ -669,7 +845,7 @@ export function DispatchWorkspace({
         {queueOpen && !split && (
           <aside className="ia-queue-pane" aria-label="Incident queue">
             <div className="ia-pane-head">
-              <h2>Queue ({filteredCases.length})</h2>
+              <h2>Queue ({visibleQueueCount})</h2>
               <button
                 type="button"
                 className="ia-btn-sm"
@@ -687,32 +863,127 @@ export function DispatchWorkspace({
               onChange={(e) => setQueueSearch(e.target.value)}
             />
             <ul className="ia-case-list">
-              {filteredCases.map((id) => {
-                const selected = id === v.caseId
-                return (
-                  <li key={id}>
-                    <button
-                      type="button"
-                      className={'ia-case-btn' + (selected ? ' is-selected' : '')}
-                      onClick={() => onSelectCase(id)}
-                    >
-                      <strong>{id.toUpperCase()}</strong>
-                      <span
-                        className={
-                          selected
-                            ? 'ia-chip ia-chip-ok'
-                            : 'ia-chip ia-chip-neutral'
+              {filteredSummaryCases
+                ? filteredSummaryCases.map((c) => {
+                    const selected = c.caseId === v.caseId
+                    const isCaseDone = c.journey === 'handoff' || c.journey === 'cancelled'
+                    const cb = isCaseDone
+                      ? {
+                          icon: c.journey === 'handoff' ? '✓' : '■',
+                          label: c.journey === 'handoff' ? 'DONE' : 'CLOSED',
+                          cls: c.journey === 'handoff' ? 'ia-band-ok' : 'ia-band-muted',
                         }
-                        style={{ fontSize: 10.5, padding: '1px 6px' }}
-                      >
-                        {selected ? v.journey : 'Switch'}
-                      </span>
-                    </button>
-                  </li>
-                )
-              })}
+                      : coverageBadge(c.coverage)
+                    const ambLabel = c.ambulance ? c.ambulance.toUpperCase() : ''
+                    const destLabel = c.destination
+                      ? `→ ${c.destination}`
+                      : c.best
+                        ? `Best ${c.best}`
+                        : 'No dest'
+                    return (
+                      <li key={c.caseId}>
+                        <button
+                          type="button"
+                          className={'ia-case-btn' + (selected ? ' is-selected' : '')}
+                          onClick={() => onSelectCase(c.caseId)}
+                          style={{
+                            flexDirection: 'column',
+                            alignItems: 'stretch',
+                            gap: 4,
+                            padding: '6px 7px',
+                            whiteSpace: 'normal',
+                          }}
+                        >
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 4,
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <strong style={{ fontSize: 12 }}>
+                              {c.caseId.toUpperCase()}
+                              {ambLabel && ambLabel !== c.caseId.toUpperCase()
+                                ? ` · ${ambLabel}`
+                                : ''}
+                            </strong>
+                            <span
+                              className={`ia-band ${cb.cls}`}
+                              style={{ fontSize: 9.5, padding: '1px 5px', letterSpacing: '0.02em' }}
+                            >
+                              <span aria-hidden="true">{cb.icon}</span> {cb.label}
+                            </span>
+                          </div>
+                          <div
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: 4,
+                              fontSize: 11,
+                              color: 'var(--muted)',
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <span>{destLabel}</span>
+                            <span
+                              style={{
+                                fontWeight: 700,
+                                color:
+                                  c.margin == null
+                                    ? 'var(--muted)'
+                                    : c.margin < 0
+                                      ? 'var(--critical)'
+                                      : c.margin <= 2
+                                        ? 'var(--tight)'
+                                        : 'var(--approved)',
+                              }}
+                            >
+                              {isCaseDone ? c.journey : formatMargin(c.margin)}
+                            </span>
+                          </div>
+                          {c.hasException && (
+                            <span
+                              className="ia-chip ia-chip-bad"
+                              style={{
+                                fontSize: 10,
+                                padding: '1px 5px',
+                                alignSelf: 'flex-start',
+                              }}
+                            >
+                              ▲ Review exception
+                            </span>
+                          )}
+                        </button>
+                      </li>
+                    )
+                  })
+                : filteredCases.map((id) => {
+                    const selected = id === v.caseId
+                    return (
+                      <li key={id}>
+                        <button
+                          type="button"
+                          className={'ia-case-btn' + (selected ? ' is-selected' : '')}
+                          onClick={() => onSelectCase(id)}
+                        >
+                          <strong>{id.toUpperCase()}</strong>
+                          <span
+                            className={
+                              selected ? 'ia-chip ia-chip-ok' : 'ia-chip ia-chip-neutral'
+                            }
+                            style={{ fontSize: 10.5, padding: '1px 6px' }}
+                          >
+                            {selected ? v.journey : 'Switch'}
+                          </span>
+                        </button>
+                      </li>
+                    )
+                  })}
             </ul>
-            {!filteredCases.length && <p className="ia-muted">No matching cases.</p>}
+            {!visibleQueueCount && <p className="ia-muted">No matching cases.</p>}
           </aside>
         )}
 
@@ -771,6 +1042,21 @@ export function DispatchWorkspace({
               </span>
             </div>
           )}
+
+          {/* Compact 4-pill data sources & assumptions provenance strip */}
+          <div className="ia-provenance-strip" aria-label="Data sources and assumptions">
+            <span className="ia-prov-pill is-map">Map: Illustrative Mumbai</span>
+            <span className="ia-prov-pill is-sim">Readiness: Simulated</span>
+            <span className="ia-prov-pill">Routing: Local graph</span>
+            <span
+              className={
+                'ia-prov-pill' +
+                ((v.roads?.closed?.length ?? 0) > 0 ? ' is-monsoon-active' : '')
+              }
+            >
+              {(v.roads?.closed?.length ?? 0) > 0 ? 'Monsoon: ACTIVE' : 'Monsoon: CLEAR'}
+            </span>
+          </div>
         </div>
 
         {/* Right Receiving Options Panel */}
@@ -783,7 +1069,7 @@ export function DispatchWorkspace({
           </div>
 
           <div className="ia-candidate-list">
-            {d.options.map((o) => {
+            {sortedOptions.map((o) => {
               const isApproved = v.destination === o.id
               const isPreview = previewId === o.id
               const qualified = o.status === 'qualified'
@@ -829,8 +1115,13 @@ export function DispatchWorkspace({
                         {nodes[o.id]?.label ?? o.name}
                       </strong>
                       <span className="ia-candidate-eta">
-                        {eta(o)}
-                        {o.through != null ? ` · through ${time(o.through)}` : ''}
+                        <span style={{ whiteSpace: 'nowrap' }}>{eta(o)}</span>
+                        {o.through != null && (
+                          <>
+                            {' · '}
+                            <span style={{ whiteSpace: 'nowrap' }}>through {time(o.through)}</span>
+                          </>
+                        )}
                       </span>
                     </div>
                     <span className={`ia-band ${badge.cls}`} style={{ whiteSpace: 'nowrap', fontSize: 11 }}>
@@ -901,6 +1192,30 @@ export function DispatchWorkspace({
               <span className="ia-chip ia-chip-neutral">v{splitDesk.version}</span>
             </div>
 
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
+              <span
+                className={
+                  'ia-chip ' +
+                  (splitAlert && ['sent', 'received', 'accepted', 'reconfirm'].includes(splitAlert.status)
+                    ? 'ia-chip-tier'
+                    : 'ia-chip-neutral')
+                }
+                style={{ fontSize: 10.5, padding: '1px 7px' }}
+              >
+                ⇄ {splitAlert && ['sent', 'received', 'accepted', 'reconfirm'].includes(splitAlert.status)
+                  ? 'Pre-alert live'
+                  : 'Desk linked'}
+              </span>
+              {splitLiveBadge && (
+                <span
+                  className={`ia-band ${splitLiveBadge.cls}`}
+                  style={{ fontSize: 10, padding: '1px 6px' }}
+                >
+                  {splitLiveBadge.text}
+                </span>
+              )}
+            </div>
+
             {splitError && (
               <p
                 className="ia-notice"
@@ -955,7 +1270,7 @@ export function DispatchWorkspace({
                     </strong>
                   </div>
                   <div>
-                    <small>Reply by</small>
+                    <small>{splitReplyByHeading}</small>
                     <strong style={{ fontSize: 15 }}>{splitReplyByLabel}</strong>
                   </div>
                 </div>
@@ -1055,13 +1370,14 @@ export function DispatchWorkspace({
         )}
       </div>
 
-      {/* Pinned Arrival Window Bar — B-8: only pass ETA when v.destination is committed */}
+      {/* Pinned Arrival Window Bar — passes d.options for pre-approval ghost comparison */}
       <WindowBar
         now={v.now}
         destination={v.destination}
         journey={v.journey}
         alert={v.alert}
         windowState={w}
+        options={d.options}
         earliest={v.destination != null ? (committedOption?.earliest ?? null) : null}
         latest={v.destination != null ? (committedOption?.latest ?? null) : null}
         primaryAction={primaryAction}
@@ -1114,8 +1430,9 @@ export function DispatchWorkspace({
           {drawer === 'phone' && (
             <div className="ia-drawer-body">
               <p className="ia-muted">
-                Use when a hospital has no live feed or is silent. Recorded explicitly as{' '}
-                <strong>Phone-verified</strong> — never displayed as Desk-accepted.
+                Use when a desk is silent (requires fresh readiness observations for required
+                resources). Recorded explicitly as <strong>Phone-verified</strong> — never displayed
+                as Desk-accepted.
               </p>
               <div className="ia-form-row">
                 <label>

@@ -164,7 +164,7 @@ export function apply(w: World, c: Incident, cmd: Command, log: Log) {
       const choice = before.options.find((o) => o.id === site.id)
       check(choice && choice.route && !c.excluded.includes(site.id), 'NOT_QUALIFIED')
       for (const r of new Set(c.needs)) check(site.capabilities.includes(r), 'NOT_QUALIFIED')
-      if (a && live(a) && a.facility !== site.id) a.status = 'superseded'
+      if (a && live(a)) a.status = 'superseded'
       release(w, c, log)
       if (c.destination && c.destination !== site.id)
         log('Operator diverted ' + c.destination + ' to ' + site.id, 'diversion')
@@ -251,7 +251,7 @@ export function apply(w: World, c: Incident, cmd: Command, log: Log) {
         'INVALID_NEEDS',
       )
       c.needs = cmd.needs
-      if (cmd.preset) c.preset = cmd.preset
+      c.preset = cmd.preset
       log('Requirements revised to ' + c.needs.join(', '))
       if (a && live(a)) {
         a.status = 'superseded'

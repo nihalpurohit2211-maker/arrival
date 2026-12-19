@@ -549,27 +549,30 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
           </div>
 
           <div className="aw-mw-crew-actions">
-            <button
-              type="button"
-              className="ia-btn-secondary"
-              disabled={v.journey !== 'enroute' || !v.destination}
-              onClick={() => send({ type: 'arrive' })}
-            >
-              Arrive
-            </button>
-            <button
-              type="button"
-              className="ia-btn-primary"
-              disabled={v.journey !== 'arrived'}
-              onClick={() =>
-                send({
-                  type: 'handoff',
-                  ...(!confirmed ? { reason: exceptionReason } : {}),
-                })
-              }
-            >
-              Handoff
-            </button>
+            {v.journey !== 'arrived' && !isClosed(v) && (
+              <button
+                type="button"
+                className="ia-btn-secondary"
+                disabled={v.journey !== 'enroute' || !v.destination}
+                onClick={() => send({ type: 'arrive' })}
+              >
+                Arrive
+              </button>
+            )}
+            {v.journey === 'arrived' && (
+              <button
+                type="button"
+                className="ia-btn-primary"
+                onClick={() =>
+                  send({
+                    type: 'handoff',
+                    ...(!confirmed ? { reason: exceptionReason } : {}),
+                  })
+                }
+              >
+                Handoff
+              </button>
+            )}
             {v.needs && v.needs.length > 0 && (
               <span className="ia-muted">
                 Selected: {v.needs.map(resourceShort).join(' · ')}
@@ -685,27 +688,28 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
             or unconfirmed, handoff still records with an audited exception flag for dispatch review.
           </p>
 
-          <div className="aw-mw-crew-actions">
-            {nextNodes.map((n) => (
+          {v.journey !== 'arrived' && !isClosed(v) && (
+            <div className="aw-mw-crew-actions">
+              {nextNodes.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  className={n === onRouteNext ? 'ia-btn-primary' : 'ia-btn-secondary'}
+                  onClick={() => send({ type: 'position', position: n })}
+                >
+                  Report at {placeLabel(n)}
+                </button>
+              ))}
               <button
-                key={n}
                 type="button"
-                className={n === onRouteNext ? 'ia-btn-primary' : 'ia-btn-secondary'}
-                disabled={v.journey === 'arrived' || isClosed(v)}
-                onClick={() => send({ type: 'position', position: n })}
+                className="ia-btn-secondary"
+                disabled={v.journey !== 'enroute' || !v.destination}
+                onClick={() => send({ type: 'arrive' })}
               >
-                Report at {placeLabel(n)}
+                Arrive
               </button>
-            ))}
-            <button
-              type="button"
-              className="ia-btn-secondary"
-              disabled={v.journey !== 'enroute' || !v.destination}
-              onClick={() => send({ type: 'arrive' })}
-            >
-              Arrive
-            </button>
-          </div>
+            </div>
+          )}
 
           {!confirmed && v.journey === 'arrived' && (
             <div className="ia-banner-warn" role="status">
@@ -727,19 +731,21 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
             </div>
           )}
 
-          <button
-            type="button"
-            className="ia-btn-primary aw-mw-handoff-btn"
-            disabled={v.journey !== 'arrived'}
-            onClick={() =>
-              send({
-                type: 'handoff',
-                ...(!confirmed ? { reason: exceptionReason } : {}),
-              })
-            }
-          >
-            Handoff
-          </button>
+          {v.journey !== 'handoff' && v.journey !== 'cancelled' && (
+            <button
+              type="button"
+              className="ia-btn-primary aw-mw-handoff-btn"
+              disabled={v.journey !== 'arrived'}
+              onClick={() =>
+                send({
+                  type: 'handoff',
+                  ...(!confirmed ? { reason: exceptionReason } : {}),
+                })
+              }
+            >
+              Handoff
+            </button>
+          )}
 
           {v.handoffException && (
             <div className="ia-banner-warn">
