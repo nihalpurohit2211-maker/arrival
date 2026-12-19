@@ -378,6 +378,25 @@ export function DispatchWorkspace({
   const caseSummaries: CaseSummary[] | null = v.cases ?? null
   const totalCaseCount = caseSummaries?.length ?? v.caseIds?.length ?? 1
 
+  // Live multi-unit contention computed purely from real v.cases
+  const destBuckets = new Map<string, string[]>()
+  for (const c of caseSummaries ?? []) {
+    if (c.journey !== 'open' && c.journey !== 'enroute') continue
+    const target = c.destination ?? c.best
+    if (!target) continue
+    const units = destBuckets.get(target) ?? []
+    units.push(c.caseId.toUpperCase())
+    destBuckets.set(target, units)
+  }
+  let contestedDest: string | null = null
+  let contestedUnits: string[] = []
+  for (const [fac, units] of destBuckets.entries()) {
+    if (units.length >= 2 && units.length > contestedUnits.length) {
+      contestedDest = fac
+      contestedUnits = units
+    }
+  }
+
   useEffect(() => {
     if (totalCaseCount > 1) setQueueOpen(true)
   }, [totalCaseCount])
@@ -723,6 +742,56 @@ export function DispatchWorkspace({
           color: #a93228;
           font-weight: 700;
         }
+        .ia-contention-banner {
+          display: flex;
+          align-items: flex-start;
+          gap: 6px;
+          padding: 7px 8px;
+          border-radius: 8px;
+          border: 1px solid #e6c687;
+          background: #fef6e6;
+          color: #6b450b;
+          font-size: 11px;
+          line-height: 1.3;
+          font-weight: 600;
+        }
+        .ia-candidates-pane {
+          position: relative;
+        }
+        .ia-candidates-pane::after {
+          content: '';
+          position: sticky;
+          display: block;
+          bottom: 0;
+          left: 0;
+          right: 0;
+          height: 22px;
+          margin-top: -22px;
+          pointer-events: none;
+          background: linear-gradient(to bottom, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.94));
+        }
+        .ia-candidates-pane .ia-candidate-list {
+          padding-bottom: 18px;
+          gap: 7px;
+        }
+        .ia-candidates-pane .ia-candidate-card {
+          padding: 8px 10px;
+          gap: 5px;
+        }
+        .ia-contended-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 3px;
+          font-size: 10px;
+          line-height: 1.2;
+          font-weight: 700;
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: #fef6e6;
+          border: 1px solid #e6c687;
+          color: #7a4c08;
+          white-space: nowrap;
+        }
       `}</style>
       {/* Compact workstation subbar */}
       <div className="ia-subbar">
@@ -862,6 +931,19 @@ export function DispatchWorkspace({
               value={queueSearch}
               onChange={(e) => setQueueSearch(e.target.value)}
             />
+            {contestedDest && (
+              <div
+                className="ia-contention-banner"
+                role="status"
+                title={`Contending units: ${contestedUnits.join(', ')}`}
+              >
+                <span aria-hidden="true">⚡</span>
+                <span>
+                  {contestedUnits.length} units contending for {contestedDest} · Atomic lock
+                  prevents double-booking
+                </span>
+              </div>
+            )}
             <ul className="ia-case-list">
               {filteredSummaryCases
                 ? filteredSummaryCases.map((c) => {
@@ -1085,6 +1167,8 @@ export function DispatchWorkspace({
 
               const badge = getOptionBadge(v, o, d.best, d.backup)
               const freshness = getFreshnessInfo(v, o.id)
+              const contendingHere = destBuckets.get(o.id) ?? []
+              const isContended = contendingHere.length >= 2
 
               const rawReason =
                 o.reasons.find(
@@ -1111,9 +1195,26 @@ export function DispatchWorkspace({
                 >
                   <div className="ia-candidate-top">
                     <div style={{ minWidth: 0 }}>
-                      <strong style={{ display: 'block', fontSize: 13.5 }}>
-                        {nodes[o.id]?.label ?? o.name}
-                      </strong>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 5,
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <strong style={{ display: 'block', fontSize: 13.5 }}>
+                          {nodes[o.id]?.label ?? o.name}
+                        </strong>
+                        {isContended && (
+                          <span
+                            className="ia-contended-badge"
+                            title={`Contending units: ${contendingHere.join(', ')}`}
+                          >
+                            ⚡ Contended
+                          </span>
+                        )}
+                      </div>
                       <span className="ia-candidate-eta">
                         <span style={{ whiteSpace: 'nowrap' }}>{eta(o)}</span>
                         {o.through != null && (

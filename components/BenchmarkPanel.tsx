@@ -83,24 +83,97 @@ const SCOPED_CSS = `
 .ia-bench {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   min-width: 0;
+}
+.ia-bench > .ia-card {
+  padding: 12px 14px;
+  gap: 8px;
 }
 .ia-bench-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
+}
+.ia-bench-head h2 {
+  font-size: 15.5px;
+  line-height: 1.25;
+}
+.ia-bench-head .ia-muted {
+  font-size: 12px;
+  line-height: 1.3;
 }
 .ia-bench-disclaimer {
   background: var(--tight-bg);
   border: 1px solid var(--tight-border);
   color: #6b450b;
-  padding: 7px 11px;
+  padding: 5px 11px;
   border-radius: 8px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
+}
+.ia-bench-verdict {
+  background: linear-gradient(135deg, #0f3332 0%, #164642 100%);
+  color: #f4f8f6;
+  border: 1px solid #0d2b2a;
+  border-radius: 10px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ia-bench-verdict-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+.ia-bench-verdict-kicker {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #9ed3bc;
+}
+.ia-bench-verdict-sub {
+  font-size: 11.5px;
+  color: #cce1d8;
+}
+.ia-bench-verdict-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ia-bench-verdict-kpi {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ia-bench-verdict-kpi small {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #b7dfd0;
+}
+.ia-bench-verdict-kpi strong {
+  font-size: 19px;
+  line-height: 1.15;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+}
+.ia-bench-verdict-kpi span {
+  font-size: 11px;
+  line-height: 1.28;
+  color: #dcebe5;
 }
 .ia-bench-pills {
   display: flex;
@@ -109,8 +182,8 @@ const SCOPED_CSS = `
   gap: 6px;
 }
 .ia-bench-pill {
-  padding: 4px 11px;
-  min-height: 30px;
+  padding: 3px 10px;
+  min-height: 28px;
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
@@ -126,17 +199,17 @@ const SCOPED_CSS = `
 .ia-bench-charts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-bottom: 4px;
+  gap: 8px;
+  margin-bottom: 2px;
 }
 .ia-bench-chart-card {
   background: var(--surface-subtle);
   border: 1px solid var(--border-subtle);
   border-radius: 9px;
-  padding: 10px 12px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
 }
 .ia-bench-chart-head {
@@ -160,7 +233,7 @@ const SCOPED_CSS = `
 .ia-bench-bars {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 .ia-bench-bar-row {
   display: grid;
@@ -279,7 +352,7 @@ const SCOPED_CSS = `
 .ia-bench-table th,
 .ia-bench-table td {
   text-align: left;
-  padding: 7px 9px;
+  padding: 5px 8px;
   border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
@@ -410,6 +483,9 @@ const SCOPED_CSS = `
   .ia-bench-charts {
     grid-template-columns: 1fr;
   }
+  .ia-bench-verdict-grid {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 640px) {
   .ia-bench-two {
@@ -507,6 +583,22 @@ export function BenchmarkPanel() {
     [data],
   )
 
+  const verdict = useMemo(() => {
+    const p0 = rowsForVariant.find((r) => r.policy === 'P0') ?? null
+    const p3 = rowsForVariant.find((r) => r.policy === 'P3') ?? null
+    if (!p0 || !p3) return null
+    const rateDelta = Number((p0.percentFailed - p3.percentFailed).toFixed(2))
+    const churnCutPct = p0.changes > 0 ? Math.round(((p0.changes - p3.changes) / p0.changes) * 100) : 0
+    return {
+      p0,
+      p3,
+      rateDelta,
+      churnCutPct,
+      refusalsAvoided: p0.failed - p3.failed,
+      abstentions: p3.unresolved,
+    }
+  }, [rowsForVariant])
+
   return (
     <div className="ia-bench">
       <style>{SCOPED_CSS}</style>
@@ -514,6 +606,53 @@ export function BenchmarkPanel() {
       <div className="ia-bench-disclaimer" role="note">
         Synthetic simulation inputs only — does not measure clinical efficacy.
       </div>
+
+      {!loading && data && verdict && (
+        <section className="ia-bench-verdict" aria-label="Executive benchmark verdict">
+          <div className="ia-bench-verdict-top">
+            <span className="ia-bench-verdict-kicker">
+              Executive Verdict · {activeVariantMeta.id} variant
+            </span>
+            <span className="ia-bench-verdict-sub">
+              Arrival Window (P3) vs nearest-route baseline (P0) across 100 paired scenarios
+            </span>
+          </div>
+          <div className="ia-bench-verdict-grid">
+            <div className="ia-bench-verdict-kpi">
+              <small>First-stop refusals avoided</small>
+              <strong>
+                {verdict.rateDelta > 0
+                  ? `−${verdict.rateDelta} pp`
+                  : verdict.rateDelta < 0
+                    ? `+${Math.abs(verdict.rateDelta)} pp`
+                    : '0 pp'}
+              </strong>
+              <span>
+                P3 {verdict.p3.percentFailed}% ({verdict.p3.failed}/{verdict.p3.reached}) vs P0{' '}
+                {verdict.p0.percentFailed}% ({verdict.p0.failed}/{verdict.p0.reached}) ·{' '}
+                {verdict.refusalsAvoided >= 0
+                  ? `${verdict.refusalsAvoided} fewer refusals`
+                  : `${Math.abs(verdict.refusalsAvoided)} more`}
+              </span>
+            </div>
+            <div className="ia-bench-verdict-kpi">
+              <small>Decision churn cut</small>
+              <strong>{verdict.churnCutPct}%</strong>
+              <span>
+                {verdict.p3.changes} changes under P3 vs {verdict.p0.changes} under P0
+              </span>
+            </div>
+            <div className="ia-bench-verdict-kpi">
+              <small>Safe abstentions</small>
+              <strong>{verdict.abstentions}</strong>
+              <span>
+                P3 withholds blind green commitments on <strong>{verdict.abstentions}</strong>{' '}
+                unverified/out-of-horizon cases instead of routing to unready doors like P0/P1
+              </span>
+            </div>
+          </div>
+        </section>
+      )}
 
       {loading && (
         <section className="ia-card">
@@ -561,7 +700,7 @@ export function BenchmarkPanel() {
                 ))}
               </div>
             </div>
-            <p className="ia-muted" style={{ fontSize: 12 }}>
+            <p className="ia-muted" style={{ fontSize: 11.5, marginTop: -2 }}>
               Variant: <strong>{activeVariantMeta.id}</strong> — {activeVariantMeta.caption}.
             </p>
 
@@ -755,7 +894,7 @@ export function BenchmarkPanel() {
                 <div className="ia-bench-chart-card">
                   <div className="ia-bench-chart-head">
                     <h3>False green count</h3>
-                    <span>Confirmed label despite loss/expiry</span>
+                    <span>Post-accept physical loss after commitment</span>
                   </div>
                   <div className="ia-bench-bars">
                     {rowsForVariant.map((row) => {

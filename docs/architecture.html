@@ -1,0 +1,1692 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Arrival Window — Architecture Brief</title>
+  <meta name="description" content="Standalone offline interactive architecture brief for Arrival Window (Singularity 2.0 PS-01, Mumbai).">
+  <style>
+    :root {
+      --forest: #0F2F2E;
+      --forest-mid: #16403E;
+      --forest-soft: #1E524E;
+      --ivory: #EFEFEA;
+      --paper: #FAF9F5;
+      --paper-muted: #E6E3DA;
+      --line: #D4CFC2;
+      --line-strong: #B9B2A1;
+      --ink: #132221;
+      --ink-soft: #435250;
+      --ink-muted: #61706D;
+      --emerald: #0F6B4B;
+      --emerald-bg: #E3F1EA;
+      --emerald-border: #9BC7B3;
+      --breach: #A32A29;
+      --breach-bg: #FBE9E8;
+      --breach-border: #E2A9A7;
+      --amber: #8C5A00;
+      --amber-bg: #FBF2DC;
+      --amber-border: #DEC07D;
+      --serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      --mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 1px 2px rgba(15, 47, 46, 0.05), 0 8px 24px rgba(15, 47, 46, 0.06);
+      --max: 1120px;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+      background: var(--ivory);
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      margin: 0;
+      background:
+        radial-gradient(circle at 12% 0%, rgba(15, 107, 75, 0.05), transparent 42%),
+        radial-gradient(circle at 88% 8%, rgba(15, 47, 46, 0.05), transparent 36%),
+        var(--ivory);
+    }
+
+    a {
+      color: var(--emerald);
+      text-decoration-thickness: 1px;
+      text-underline-offset: 3px;
+    }
+
+    a:hover {
+      color: var(--forest);
+    }
+
+    code, .mono {
+      font-family: var(--mono);
+      font-size: 0.9em;
+    }
+
+    .container {
+      width: min(var(--max), calc(100% - 40px));
+      margin: 0 auto;
+    }
+
+    /* Masthead */
+    .masthead {
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+        linear-gradient(160deg, #0D2928 0%, var(--forest) 52%, #143B39 100%);
+      background-size: 40px 40px, 40px 40px, 100% 100%;
+      color: #F4F2EC;
+      border-bottom: 3px solid var(--emerald);
+      padding: 28px 0 44px;
+    }
+
+    .masthead::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0 0;
+      height: 1px;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.28), transparent);
+      pointer-events: none;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 24px;
+      padding-bottom: 22px;
+      margin-bottom: 28px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+      font-size: 0.82rem;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #C7D7D5;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 600;
+      color: #F7F6F1;
+    }
+
+    .brand-mark {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: var(--emerald);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 16px;
+    }
+
+    .nav-links a {
+      color: #D2E0DE;
+      text-decoration: none;
+      font-weight: 500;
+    }
+
+    .nav-links a:hover {
+      color: #FFFFFF;
+      text-decoration: underline;
+    }
+
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: #9AD7BC;
+      margin-bottom: 12px;
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(280px, 0.8fr);
+      gap: 32px;
+      align-items: end;
+    }
+
+    h1 {
+      font-family: var(--serif);
+      font-size: clamp(2.15rem, 4.4vw, 3.45rem);
+      font-weight: 600;
+      line-height: 1.08;
+      letter-spacing: -0.02em;
+      margin: 0 0 16px;
+      color: #FAF9F4;
+    }
+
+    .thesis {
+      font-size: clamp(1.02rem, 1.4vw, 1.18rem);
+      line-height: 1.58;
+      color: #DCE7E5;
+      max-width: 64ch;
+      margin: 0;
+    }
+
+    .thesis strong {
+      color: #FFFFFF;
+      font-weight: 600;
+    }
+
+    .hero-meta {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      font-size: 0.86rem;
+    }
+
+    .meta-row:last-child {
+      padding-bottom: 0;
+      border-bottom: 0;
+    }
+
+    .meta-label {
+      color: #B4C8C5;
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+    }
+
+    .meta-value {
+      color: #FAF9F4;
+      font-weight: 600;
+      text-align: right;
+    }
+
+    /* Sections */
+    main {
+      padding: 40px 0 56px;
+    }
+
+    section {
+      margin-bottom: 44px;
+      scroll-margin-top: 24px;
+    }
+
+    .section-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px 24px;
+      margin-bottom: 18px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .section-kicker {
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      font-weight: 600;
+      margin-right: 10px;
+    }
+
+    h2 {
+      font-family: var(--serif);
+      font-size: clamp(1.45rem, 2.5vw, 1.9rem);
+      font-weight: 600;
+      letter-spacing: -0.015em;
+      color: var(--forest);
+      margin: 0;
+    }
+
+    .section-note {
+      font-size: 0.9rem;
+      color: var(--ink-muted);
+      margin: 0;
+    }
+
+    .card {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    /* Executive Strip */
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+    }
+
+    .kpi {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-top: 3px solid var(--emerald);
+      border-radius: var(--radius-sm);
+      padding: 18px 18px 16px;
+      box-shadow: 0 2px 10px rgba(15, 47, 46, 0.04);
+    }
+
+    .kpi.neutral {
+      border-top-color: var(--forest);
+    }
+
+    .kpi.tradeoff {
+      border-top-color: var(--amber);
+    }
+
+    .kpi-num {
+      font-family: var(--serif);
+      font-size: clamp(1.65rem, 2.8vw, 2.15rem);
+      font-weight: 700;
+      line-height: 1.05;
+      color: var(--forest);
+      letter-spacing: -0.02em;
+      margin-bottom: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 4px;
+    }
+
+    .kpi-sub {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      line-height: 1.4;
+    }
+
+    /* Interactive Architecture */
+    .arch-layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1.38fr) minmax(290px, 0.92fr);
+      gap: 0;
+    }
+
+    .arch-canvas {
+      padding: 20px;
+      background:
+        linear-gradient(rgba(15, 47, 46, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(15, 47, 46, 0.03) 1px, transparent 1px),
+        #F7F5EF;
+      background-size: 24px 24px;
+      border-right: 1px solid var(--line);
+    }
+
+    .arch-hint {
+      font-size: 0.78rem;
+      color: var(--ink-muted);
+      margin: 0 0 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .arch-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .arch-node {
+      cursor: pointer;
+      outline: none;
+      transition: transform 0.14s ease, filter 0.14s ease;
+    }
+
+    .arch-node:focus-visible .node-box {
+      stroke: var(--emerald);
+      stroke-width: 2.8;
+    }
+
+    .arch-node .node-box {
+      fill: #FFFFFF;
+      stroke: #C3BCAA;
+      stroke-width: 1.5;
+      transition: fill 0.16s ease, stroke 0.16s ease, stroke-width 0.16s ease;
+    }
+
+    .arch-node:hover .node-box {
+      stroke: var(--emerald);
+      fill: #F4FAF7;
+    }
+
+    .arch-node.active .node-box {
+      fill: var(--forest);
+      stroke: var(--emerald);
+      stroke-width: 2.4;
+    }
+
+    .arch-node.active .node-tag {
+      fill: #9AD7BC;
+    }
+
+    .arch-node.active .node-title {
+      fill: #FAF9F4;
+    }
+
+    .arch-node.active .node-sub {
+      fill: #CFE0DD;
+    }
+
+    .arch-node.active .node-pill {
+      fill: rgba(255, 255, 255, 0.12);
+      stroke: rgba(255, 255, 255, 0.25);
+    }
+
+    .arch-node.active .node-pill-text {
+      fill: #E8F3EE;
+    }
+
+    .arch-inspector {
+      padding: 22px 24px;
+      background: var(--paper);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .inspector-layer {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--emerald);
+      font-weight: 700;
+    }
+
+    .inspector-title {
+      font-family: var(--serif);
+      font-size: 1.38rem;
+      line-height: 1.2;
+      margin: 0;
+      color: var(--forest);
+    }
+
+    .inspector-summary {
+      font-size: 0.9rem;
+      color: var(--ink-soft);
+      margin: 0;
+    }
+
+    .inspector-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: grid;
+      gap: 8px;
+    }
+
+    .inspector-list li {
+      font-size: 0.85rem;
+      color: var(--ink);
+      background: #F2F0E8;
+      border-left: 3px solid var(--emerald);
+      border-radius: 0 6px 6px 0;
+      padding: 8px 10px;
+    }
+
+    .inspector-files {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 10px;
+      border-top: 1px dashed var(--line-strong);
+    }
+
+    .chip {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      color: var(--forest);
+      background: var(--ivory);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px 9px;
+    }
+
+    /* Arrival Window Replay Card */
+    .replay-wrap {
+      padding: 22px 24px 24px;
+    }
+
+    .replay-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .beat-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 20px;
+    }
+
+    .beat-btn {
+      appearance: none;
+      text-align: left;
+      background: #F3F1EA;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      cursor: pointer;
+      color: var(--ink);
+      font: inherit;
+      transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .beat-btn:hover {
+      border-color: var(--forest);
+      background: #ECEAE0;
+    }
+
+    .beat-btn:focus-visible {
+      outline: 2px solid var(--emerald);
+      outline-offset: 2px;
+    }
+
+    .beat-btn.active {
+      background: var(--forest);
+      border-color: var(--forest);
+      color: #FAF9F4;
+      box-shadow: 0 4px 12px rgba(15, 47, 46, 0.18);
+    }
+
+    .beat-time {
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      letter-spacing: 0.04em;
+      opacity: 0.8;
+      display: block;
+      margin-bottom: 2px;
+    }
+
+    .beat-name {
+      font-weight: 700;
+      font-size: 0.94rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .beat-delta {
+      font-family: var(--mono);
+      font-size: 0.82rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-weight: 700;
+    }
+
+    .beat-delta.covered {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+    }
+
+    .beat-delta.breach {
+      background: var(--breach-bg);
+      color: var(--breach);
+    }
+
+    .beat-btn.active .beat-delta.covered {
+      background: rgba(154, 215, 188, 0.2);
+      color: #A6E3C8;
+    }
+
+    .beat-btn.active .beat-delta.breach {
+      background: rgba(255, 165, 160, 0.22);
+      color: #FFC1BD;
+    }
+
+    .replay-btn {
+      appearance: none;
+      background: var(--paper);
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      padding: 6px 14px;
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--forest);
+      cursor: pointer;
+    }
+
+    .replay-btn:hover {
+      border-color: var(--emerald);
+      color: var(--emerald);
+    }
+
+    .replay-stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1.35fr) minmax(250px, 0.75fr);
+      gap: 18px;
+      align-items: stretch;
+    }
+
+    .timeline-box {
+      background: #F7F5EF;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .status-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 14px;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+    }
+
+    .badge.covered {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      border-color: var(--emerald-border);
+    }
+
+    .badge.breach {
+      background: var(--breach-bg);
+      color: var(--breach);
+      border-color: var(--breach-border);
+    }
+
+    .badge.amber {
+      background: var(--amber-bg);
+      color: var(--amber);
+      border-color: var(--amber-border);
+    }
+
+    .badge.real {
+      background: var(--emerald-bg);
+      color: var(--emerald);
+      border-color: var(--emerald-border);
+    }
+
+    .badge.sim {
+      background: #EAE6DB;
+      color: var(--forest);
+      border-color: #CEC7B6;
+    }
+
+    .window-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .beat-copy {
+      font-size: 0.9rem;
+      color: var(--ink-soft);
+      margin: 0;
+    }
+
+    .beat-math {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      color: var(--forest);
+      background: #ECE9DF;
+      border-radius: 6px;
+      padding: 9px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px 14px;
+    }
+
+    .schematic-box {
+      background: var(--forest);
+      color: #ECF2F0;
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .schematic-title {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #9AD7BC;
+      margin: 0;
+    }
+
+    .schematic-svg {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    .schematic-caption {
+      font-size: 0.79rem;
+      color: #C7D7D5;
+      margin: 0;
+    }
+
+    /* Tables */
+    .filter-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+
+    .filter-pill {
+      appearance: none;
+      background: var(--paper);
+      border: 1px solid var(--line-strong);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+
+    .filter-pill.active {
+      background: var(--forest);
+      border-color: var(--forest);
+      color: #FAF9F4;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      text-align: left;
+    }
+
+    thead th {
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--forest);
+      background: #EAE6DC;
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--line-strong);
+      white-space: nowrap;
+    }
+
+    tbody td {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      color: var(--ink);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: 0;
+    }
+
+    tbody tr.highlight-row {
+      background: #EDF5F1;
+    }
+
+    tbody tr.hidden-row {
+      display: none;
+    }
+
+    .num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .bar-track {
+      height: 8px;
+      width: 100%;
+      min-width: 84px;
+      background: #E2DED3;
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 5px;
+    }
+
+    .bar-fill {
+      height: 100%;
+      background: var(--emerald);
+      border-radius: 999px;
+    }
+
+    .bar-fill.muted {
+      background: #6D7E7B;
+    }
+
+    .bar-fill.warn {
+      background: #B87B14;
+    }
+
+    .callout {
+      margin-top: 16px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      border-left: 4px solid var(--amber);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+      font-size: 0.88rem;
+      color: #422B02;
+    }
+
+    .callout strong {
+      color: #2B1C00;
+    }
+
+    /* Footer */
+    footer {
+      border-top: 1px solid var(--line-strong);
+      background: #E7E3D8;
+      padding: 26px 0 36px;
+      font-size: 0.86rem;
+      color: var(--ink-soft);
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px 28px;
+    }
+
+    .footer-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--forest);
+      color: #FAF9F4;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.86rem;
+      padding: 10px 18px;
+      border-radius: 999px;
+      transition: background 0.15s ease;
+    }
+
+    .footer-cta:hover {
+      background: var(--emerald);
+      color: #FFFFFF;
+    }
+
+    /* Responsive */
+    @media (max-width: 920px) {
+      .hero-grid,
+      .arch-layout,
+      .replay-stage {
+        grid-template-columns: 1fr;
+      }
+
+      .arch-canvas {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 600px) {
+      .container {
+        width: min(var(--max), calc(100% - 24px));
+      }
+
+      .kpi-strip,
+      .beat-tabs {
+        grid-template-columns: 1fr;
+      }
+
+      .replay-wrap,
+      .arch-canvas,
+      .arch-inspector {
+        padding: 16px;
+      }
+    }
+
+    @media print {
+      body { background: #FFFFFF; }
+      .masthead { background: #0F2F2E !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .replay-btn, .filter-row, .nav-links { display: none; }
+      .card { box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="container">
+      <div class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+              <path d="M7 1.5v11M1.5 7h11" stroke="#FAF9F4" stroke-width="2.1" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span>Arrival Window · Ivory Atlas Brief</span>
+        </div>
+        <nav class="nav-links" aria-label="Document sections">
+          <a href="#architecture">Architecture</a>
+          <a href="#replay">+3 → −5 → +7 Replay</a>
+          <a href="#provenance">Provenance</a>
+          <a href="#metrics">Verification</a>
+        </nav>
+      </div>
+
+      <div class="hero-grid">
+        <div>
+          <div class="eyebrow">Singularity 2.0 · PS-01 · Mumbai · Offline Brief</div>
+          <h1>Arrival Window</h1>
+          <p class="thesis">
+            <strong>Arrival Window replaces blind proximity routing with signed arrival-margin commitments (<code>+3 / −5 / +7 min</code>), human-approved flood diversions, and care-first handoff exceptions.</strong>
+          </p>
+        </div>
+
+        <aside class="hero-meta" aria-label="System facts">
+          <div class="meta-row">
+            <span class="meta-label">Runtime</span>
+            <span class="meta-value">Node.js 24 · Next.js · SQLite WAL</span>
+          </div>
+          <div class="meta-row">
+            <span class="meta-label">Core Principle</span>
+            <span class="meta-value">No Silent Diversion</span>
+          </div>
+          <div class="meta-row">
+            <span class="meta-label">Privacy Posture</span>
+            <span class="meta-value">DPDP-aligned · Zero PII</span>
+          </div>
+          <div class="meta-row">
+            <span class="meta-label">Offline Ready</span>
+            <span class="meta-value">Zero CDNs · Local-First</span>
+          </div>
+        </aside>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Verified Highlights Strip -->
+    <section aria-label="Executive metrics snapshot">
+      <div class="kpi-strip">
+        <div class="kpi">
+          <div class="kpi-num">42 / 42</div>
+          <div class="kpi-label">Automated tests passing</div>
+          <div class="kpi-sub">Includes 20 concurrent two-connection SQLite race tests for last slot &amp; team.</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-num">43 / 43</div>
+          <div class="kpi-label">Playwright states verified</div>
+          <div class="kpi-sub">0 page errors, 0 overflows, 0 fold clips, plus offline reload replay checks.</div>
+        </div>
+        <div class="kpi neutral">
+          <div class="kpi-num">−73%</div>
+          <div class="kpi-label">Decision churn vs. P0</div>
+          <div class="kpi-sub"><code>37</code> changes under P3 vs. <code>137</code> under P0 across 100 paired scenarios.</div>
+        </div>
+        <div class="kpi tradeoff">
+          <div class="kpi-num">79 / 21</div>
+          <div class="kpi-label">P3 completed / abstained</div>
+          <div class="kpi-sub">Vs. P2 <code>90 / 10</code>: honest trade-off when peak ETA exceeds deadline.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Architecture SVG -->
+    <section id="architecture">
+      <div class="section-head">
+        <h2><span class="section-kicker">01</span>System Architecture</h2>
+        <p class="section-note">Select any layer to inspect its contract, module ownership, and guarantees.</p>
+      </div>
+
+      <div class="card arch-layout">
+        <div class="arch-canvas">
+          <div class="arch-hint">
+            <span>Interactive dependency flow (offline SVG)</span>
+            <span class="mono">Click or press Enter on a block</span>
+          </div>
+
+          <svg class="arch-svg" viewBox="0 0 680 430" role="img" aria-label="Arrival Window 4-layer system architecture diagram">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F6B4B"/>
+              </marker>
+            </defs>
+
+            <!-- Vertical flow connectors -->
+            <line x1="340" y1="98" x2="340" y2="122" stroke="#0F6B4B" stroke-width="2" marker-end="url(#arrow)"/>
+            <line x1="340" y1="196" x2="340" y2="220" stroke="#0F6B4B" stroke-width="2" marker-end="url(#arrow)"/>
+            <line x1="340" y1="306" x2="340" y2="330" stroke="#0F6B4B" stroke-width="2" marker-end="url(#arrow)"/>
+
+            <!-- Return feedback path -->
+            <path d="M 622 370 L 650 370 L 650 56 L 626 56" fill="none" stroke="#8C9996" stroke-width="1.5" stroke-dasharray="4 4" marker-end="url(#arrow)"/>
+            <text x="644" y="218" fill="#5D6B68" font-size="10" font-family="ui-monospace, Menlo, monospace" transform="rotate(-90 644 218)" text-anchor="middle">scoped read projection + audit</text>
+
+            <!-- Layer 1: 5 Scoped Role Views + Simulation Lab -->
+            <g class="arch-node active" data-node="roles" role="button" tabindex="0" aria-pressed="true" aria-label="5 Scoped Role Views plus Simulation Lab">
+              <rect class="node-box" x="28" y="16" width="594" height="82" rx="10"/>
+              <text class="node-tag" x="48" y="37" fill="#0F6B4B" font-size="10" font-weight="700" font-family="ui-monospace, Menlo, monospace">LAYER 01 · CLIENT WORKSPACES</text>
+              <text class="node-title" x="48" y="57" fill="#0F2F2E" font-size="15.5" font-weight="700" font-family="Georgia, serif">5 Scoped Role Views + Simulation Lab</text>
+              <g transform="translate(48, 67)">
+                <rect class="node-pill" x="0" y="0" width="76" height="20" rx="10" fill="#EFEFEA" stroke="#CFC9B9"/>
+                <text class="node-pill-text" x="38" y="13.5" text-anchor="middle" font-size="10" fill="#132221" font-family="system-ui, sans-serif">Dispatch</text>
+                <rect class="node-pill" x="82" y="0" width="92" height="20" rx="10" fill="#EFEFEA" stroke="#CFC9B9"/>
+                <text class="node-pill-text" x="128" y="13.5" text-anchor="middle" font-size="10" fill="#132221" font-family="system-ui, sans-serif">Hospital Desk</text>
+                <rect class="node-pill" x="180" y="0" width="88" height="20" rx="10" fill="#EFEFEA" stroke="#CFC9B9"/>
+                <text class="node-pill-text" x="224" y="13.5" text-anchor="middle" font-size="10" fill="#132221" font-family="system-ui, sans-serif">Clinical Crew</text>
+                <rect class="node-pill" x="274" y="0" width="88" height="20" rx="10" fill="#EFEFEA" stroke="#CFC9B9"/>
+                <text class="node-pill-text" x="318" y="13.5" text-anchor="middle" font-size="10" fill="#132221" font-family="system-ui, sans-serif">Driver + GPS</text>
+                <rect class="node-pill" x="368" y="0" width="96" height="20" rx="10" fill="#EFEFEA" stroke="#CFC9B9"/>
+                <text class="node-pill-text" x="416" y="13.5" text-anchor="middle" font-size="10" fill="#132221" font-family="system-ui, sans-serif">Family Tracker</text>
+                <rect class="node-pill" x="470" y="0" width="86" height="20" rx="10" fill="#EFEFEA" stroke="#CFC9B9"/>
+                <text class="node-pill-text" x="513" y="13.5" text-anchor="middle" font-size="10" fill="#132221" font-family="system-ui, sans-serif">Sim Lab</text>
+              </g>
+            </g>
+
+            <!-- Layer 2: Scoped Next.js /api Gate -->
+            <g class="arch-node" data-node="api" role="button" tabindex="0" aria-pressed="false" aria-label="Scoped Next.js API Gate">
+              <rect class="node-box" x="28" y="124" width="594" height="72" rx="10"/>
+              <text class="node-tag" x="48" y="145" fill="#0F6B4B" font-size="10" font-weight="700" font-family="ui-monospace, Menlo, monospace">LAYER 02 · BOUNDARY &amp; PROJECTION</text>
+              <text class="node-title" x="48" y="166" fill="#0F2F2E" font-size="15.5" font-weight="700" font-family="Georgia, serif">Scoped Next.js /api Gate</text>
+              <text class="node-sub" x="48" y="183" fill="#435250" font-size="11.2" font-family="system-ui, sans-serif">Role projection allow-lists · Idempotency keys · Optimistic version + epoch · Cache-Control: no-store</text>
+            </g>
+
+            <!-- Layer 3: Deterministic Routing & Decision Engine -->
+            <g class="arch-node" data-node="engine" role="button" tabindex="0" aria-pressed="false" aria-label="Deterministic Routing and Decision Engine">
+              <rect class="node-box" x="28" y="222" width="594" height="84" rx="10"/>
+              <text class="node-tag" x="48" y="243" fill="#0F6B4B" font-size="10" font-weight="700" font-family="ui-monospace, Menlo, monospace">LAYER 03 · PURE CORE DOMAIN</text>
+              <text class="node-title" x="48" y="264" fill="#0F2F2E" font-size="15.5" font-weight="700" font-family="Georgia, serif">Deterministic Routing &amp; Decision Engine</text>
+              <text class="node-sub" x="48" y="282" fill="#435250" font-size="11.2" font-family="system-ui, sans-serif">Directed graph · Hard capability &amp; freshness gates · Arrival Window math · Care-first exceptions</text>
+              <text class="node-sub" x="48" y="297" fill="#61706D" font-size="10.2" font-family="ui-monospace, Menlo, monospace">src/engine.ts · src/lifecycle.ts · src/roads.ts</text>
+            </g>
+
+            <!-- Layer 4: Transactional SQLite WAL -->
+            <g class="arch-node" data-node="store" role="button" tabindex="0" aria-pressed="false" aria-label="Transactional SQLite WAL Store">
+              <rect class="node-box" x="28" y="332" width="594" height="80" rx="10"/>
+              <text class="node-tag" x="48" y="353" fill="#0F6B4B" font-size="10" font-weight="700" font-family="ui-monospace, Menlo, monospace">LAYER 04 · DURABILITY &amp; CONCURRENCY</text>
+              <text class="node-title" x="48" y="374" fill="#0F2F2E" font-size="15.5" font-weight="700" font-family="Georgia, serif">Transactional SQLite WAL</text>
+              <text class="node-sub" x="48" y="392" fill="#435250" font-size="11.2" font-family="system-ui, sans-serif">BEGIN IMMEDIATE atomic claims · 20-race verified · Append-only audit log · Offline replay receipts</text>
+              <text class="node-sub" x="48" y="405" fill="#61706D" font-size="10.2" font-family="ui-monospace, Menlo, monospace">src/store.ts · migrations/001.sql (STRICT schema)</text>
+            </g>
+          </svg>
+        </div>
+
+        <aside class="arch-inspector" aria-live="polite" id="arch-inspector">
+          <div class="inspector-layer" id="insp-layer">LAYER 01 · CLIENT WORKSPACES</div>
+          <h3 class="inspector-title" id="insp-title">5 Scoped Role Views + Simulation Lab</h3>
+          <p class="inspector-summary" id="insp-summary">Each participant sees only the controls and fields authorized for their role, keeping the ambulance cab, hospital desk, and family link strictly decoupled.</p>
+          <ul class="inspector-list" id="insp-list">
+            <li><strong>Dispatch &amp; Split Director:</strong> Approves destinations and diversions; never fabricates hospital acceptance.</li>
+            <li><strong>Hospital Desk (B / C):</strong> Acknowledges, accepts with signed deadline, extends, declines, or withdraws.</li>
+            <li><strong>Clinical Crew &amp; Driver + GPS:</strong> Offline IndexedDB outbox + opt-in foreground GPS separate from virtual state.</li>
+            <li><strong>Family Tracker &amp; Sim Lab:</strong> Expiring SHA-256 read-only link (no PII/coords); deterministic clock &amp; flood controls.</li>
+          </ul>
+          <div class="inspector-files" id="insp-files">
+            <span class="chip">components/</span>
+            <span class="chip">src/view.ts</span>
+            <span class="chip">src/offline.ts</span>
+            <span class="chip">src/gps.ts</span>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Interactive +3 -> -5 -> +7 Replay Card -->
+    <section id="replay">
+      <div class="section-head">
+        <h2><span class="section-kicker">02</span>Arrival Window Replay (+3 → −5 → +7)</h2>
+        <p class="section-note">The core innovation in 5 seconds: comparing signed hospital commitment against moving latest ETA.</p>
+      </div>
+
+      <div class="card replay-wrap">
+        <div class="replay-toolbar">
+          <div class="mono" style="font-size:0.8rem;color:var(--ink-muted);">Canonical transfer · Mumbai corridor (A · BKC / B · Sion / C · Chembur)</div>
+          <button type="button" class="replay-btn" id="autoplay-btn">Play sequence</button>
+        </div>
+
+        <div class="beat-tabs" role="tablist" aria-label="Arrival Window replay beats">
+          <button type="button" class="beat-btn active" role="tab" aria-selected="true" data-beat="0">
+            <span class="beat-time">Beat 1 · 17:00</span>
+            <span class="beat-name">Accepted B <span class="beat-delta covered">+3m</span></span>
+          </button>
+          <button type="button" class="beat-btn" role="tab" aria-selected="false" data-beat="1">
+            <span class="beat-time">Beat 2 · 17:04</span>
+            <span class="beat-name">Flood Breach <span class="beat-delta breach">−5m</span></span>
+          </button>
+          <button type="button" class="beat-btn" role="tab" aria-selected="false" data-beat="2">
+            <span class="beat-time">Beat 3 · 17:04</span>
+            <span class="beat-name">Divert C <span class="beat-delta covered">+7m</span></span>
+          </button>
+        </div>
+
+        <div class="replay-stage">
+          <div class="timeline-box">
+            <div class="status-banner">
+              <strong id="beat-headline" style="color:var(--forest);font-family:var(--serif);font-size:1.18rem;">B · Sion commits through 17:16</strong>
+              <span id="beat-badge" class="badge covered">● +3 min COVERED</span>
+            </div>
+
+            <!-- Interactive SVG timeline bar: 17:00 to 17:28 (28 min scale) -->
+            <svg class="window-svg" viewBox="0 0 560 112" role="img" aria-label="Arrival Window ETA range versus hospital commitment deadline">
+              <!-- Track & minute ticks -->
+              <rect x="28" y="48" width="504" height="14" rx="7" fill="#E1DDD2"/>
+              <!-- Grid ticks: 17:00 (28), 17:07 (154), 17:14 (280), 17:21 (406), 17:28 (532) -> 18px/min -->
+              <g font-family="ui-monospace, Menlo, monospace" font-size="10" fill="#61706D" text-anchor="middle">
+                <line x1="28" y1="68" x2="28" y2="75" stroke="#B9B2A1"/>
+                <text x="28" y="90">17:00</text>
+                <line x1="154" y1="68" x2="154" y2="75" stroke="#B9B2A1"/>
+                <text x="154" y="90">17:07</text>
+                <line x1="280" y1="68" x2="280" y2="75" stroke="#B9B2A1"/>
+                <text x="280" y="90">17:14</text>
+                <line x1="406" y1="68" x2="406" y2="75" stroke="#B9B2A1"/>
+                <text x="406" y="90">17:21</text>
+                <line x1="532" y1="68" x2="532" y2="75" stroke="#B9B2A1"/>
+                <text x="532" y="90">17:28</text>
+              </g>
+
+              <!-- Commitment coverage bar (shaded up to deadline) -->
+              <rect id="svg-commit-zone" x="28" y="48" width="288" height="14" rx="7" fill="#0F6B4B" opacity="0.22"/>
+
+              <!-- Margin delta bracket -->
+              <rect id="svg-gap-bar" x="262" y="44" width="54" height="22" rx="4" fill="#0F6B4B" opacity="0.2"/>
+
+              <!-- ETA range bar -->
+              <rect id="svg-eta-bar" x="208" y="42" width="54" height="26" rx="13" fill="#0F6B4B"/>
+              <text id="svg-eta-label" x="235" y="34" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#0F2F2E">ETA 17:10–17:13</text>
+
+              <!-- Signed deadline marker -->
+              <line id="svg-deadline-line" x1="316" y1="26" x2="316" y2="74" stroke="#0F2F2E" stroke-width="2.6" stroke-linecap="round"/>
+              <circle id="svg-deadline-dot" cx="316" cy="26" r="4.5" fill="#0F2F2E"/>
+              <text id="svg-deadline-label" x="316" y="16" text-anchor="middle" font-family="ui-monospace, Menlo, monospace" font-size="10.5" font-weight="700" fill="#0F2F2E">Commit 17:16</text>
+
+              <!-- Current clock indicator -->
+              <line id="svg-now-line" x1="28" y1="36" x2="28" y2="68" stroke="#61706D" stroke-width="1.5" stroke-dasharray="3 2"/>
+              <text id="svg-now-label" x="28" y="106" text-anchor="start" font-family="ui-monospace, Menlo, monospace" font-size="9.5" fill="#61706D">Clock 17:00</text>
+              <text id="svg-margin-label" x="532" y="106" text-anchor="end" font-family="ui-monospace, Menlo, monospace" font-size="10" font-weight="700" fill="#0F6B4B">Margin = +3 min</text>
+            </svg>
+
+            <p class="beat-copy" id="beat-copy">
+              <strong>A · BKC</strong> has 0 available slots. Dispatch approves <strong>B · Sion</strong> (10–13 min ETA). Desk B acknowledges and signs a time-bounded commitment through <strong>17:16</strong>, leaving <strong>+3 min</strong> of buffer above latest arrival.
+            </p>
+
+            <div class="beat-math" id="beat-math">
+              <span>Latest ETA: <strong>17:13</strong></span>
+              <span>Signed Commit: <strong>17:16</strong></span>
+              <span>Action: <strong>Hold claim at B</strong></span>
+            </div>
+          </div>
+
+          <div class="schematic-box">
+            <p class="schematic-title">Corridor Schematic (Virtual Graph)</p>
+            <svg class="schematic-svg" viewBox="0 0 260 156" role="img" aria-label="Simplified directed route map from Kurla Junction to B Sion and C Chembur">
+              <!-- Start to Kurla Jct -->
+              <path d="M 30 98 L 106 80" stroke="#9AD7BC" stroke-width="3" fill="none"/>
+              <!-- J -> B (Kurla low road) -->
+              <path id="map-edge-jb" d="M 106 80 L 188 38" stroke="#39C58D" stroke-width="3.5" fill="none"/>
+              <!-- Detour LBS Marg J -> B -->
+              <path id="map-edge-detour" d="M 106 80 Q 130 16 188 38" stroke="#536E6C" stroke-width="2" stroke-dasharray="5 4" fill="none" opacity="0.35"/>
+              <!-- J -> C (Chembur) -->
+              <path id="map-edge-jc" d="M 106 80 L 204 118" stroke="#5E7A77" stroke-width="2.5" fill="none" opacity="0.55"/>
+
+              <!-- Flood mark (only shown on beat 1) -->
+              <g id="map-flood-mark" opacity="0">
+                <circle cx="147" cy="59" r="10" fill="#A32A29" stroke="#FAF9F4" stroke-width="1.5"/>
+                <path d="M 143 55 L 151 63 M 151 55 L 143 63" stroke="#FAF9F4" stroke-width="2" stroke-linecap="round"/>
+              </g>
+
+              <!-- Nodes -->
+              <circle cx="30" cy="98" r="6" fill="#FAF9F4"/>
+              <text x="30" y="118" text-anchor="middle" fill="#D5E3E0" font-size="9.5" font-family="ui-monospace, Menlo, monospace">Start</text>
+
+              <circle cx="106" cy="80" r="7" fill="#FAF9F4" stroke="#0F6B4B" stroke-width="2"/>
+              <text x="106" y="101" text-anchor="middle" fill="#FAF9F4" font-size="9.5" font-weight="700" font-family="ui-monospace, Menlo, monospace">Kurla Jct</text>
+
+              <circle id="map-node-b" cx="188" cy="38" r="9" fill="#0F6B4B" stroke="#FAF9F4" stroke-width="2"/>
+              <text x="206" y="42" fill="#FAF9F4" font-size="10.5" font-weight="700" font-family="system-ui, sans-serif">B · Sion</text>
+
+              <circle id="map-node-c" cx="204" cy="118" r="8" fill="#1F4A47" stroke="#9AD7BC" stroke-width="1.5"/>
+              <text x="204" y="140" text-anchor="middle" fill="#C7D7D5" font-size="10" font-weight="600" font-family="system-ui, sans-serif">C · Chembur</text>
+
+              <!-- Ambulance dot -->
+              <circle id="map-amb" cx="46" cy="94" r="5.5" fill="#FBF2DC" stroke="#0F2F2E" stroke-width="1.8"/>
+            </svg>
+            <p class="schematic-caption" id="schematic-caption">Open corridor to B · Sion via Kurla low road (10–13 min).</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Honest Real vs Simulated Provenance -->
+    <section id="provenance">
+      <div class="section-head">
+        <h2><span class="section-kicker">03</span>Honest Real vs. Simulated Provenance</h2>
+        <p class="section-note">Clear separation of real reference geography from synthetic hackathon inputs.</p>
+      </div>
+
+      <div class="filter-row" role="group" aria-label="Filter provenance rows">
+        <button type="button" class="filter-pill active" data-filter="all">All layers</button>
+        <button type="button" class="filter-pill" data-filter="real">Real / External</button>
+        <button type="button" class="filter-pill" data-filter="sim">Simulated / Synthetic</button>
+      </div>
+
+      <div class="card table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Component</th>
+              <th>Classification</th>
+              <th>Source / Basis</th>
+              <th>Privacy &amp; Operational Note</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr data-kind="real">
+              <td><strong>Mumbai Hospital Coordinates</strong></td>
+              <td><span class="badge real">● REAL</span></td>
+              <td>OpenStreetMap (ODbL), Overpass snapshot <code>2026-12-04</code></td>
+              <td>Public civic locations only; no live hospital capacity feed implied.</td>
+            </tr>
+            <tr data-kind="real">
+              <td><strong>Chronic Flood Hotspots</strong></td>
+              <td><span class="badge real">● REAL (STATIC)</span></td>
+              <td>Static BMC chronic waterlogging hotspot list</td>
+              <td>Reference hazard locations; not a real-time rainfall or road sensor stream.</td>
+            </tr>
+            <tr data-kind="sim">
+              <td><strong>Hospital Readiness &amp; Commitments</strong></td>
+              <td><span class="badge sim">◌ SIMULATED</span></td>
+              <td>Local fixtures (<code>A · BKC</code>, <code>B · Sion</code>, <code>C · Chembur</code>, <code>D · Parel</code>)</td>
+              <td>Claims represent local SQLite reservations, never guaranteed physical beds.</td>
+            </tr>
+            <tr data-kind="sim">
+              <td><strong>Directed Routing Graph &amp; Traffic</strong></td>
+              <td><span class="badge sim">◌ SIMULATED</span></td>
+              <td>Original local graph (<code>src/roads.ts</code>) + scripted clock</td>
+              <td>Deterministic edge ranges &amp; flood closure toggles; no turn-by-turn nav.</td>
+            </tr>
+            <tr data-kind="sim">
+              <td><strong>Case / Patient Identifiers</strong></td>
+              <td><span class="badge sim">◌ SYNTHETIC</span></td>
+              <td>Coded IDs (e.g., <code>aw01</code>) &amp; clinician-selected resource tags</td>
+              <td><strong>DPDP-aligned, zero PII:</strong> no names, phone numbers, or diagnoses.</td>
+            </tr>
+            <tr data-kind="sim">
+              <td><strong>Family Tracking Links</strong></td>
+              <td><span class="badge sim">◌ PRIVACY-SCOPED</span></td>
+              <td>SHA-256 hashed expiring tokens stored in SQLite <code>links</code></td>
+              <td>Exposes approved destination, ETA band &amp; 4-step status only — never GPS coords.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Verified Engineering Numbers & Paired Benchmark -->
+    <section id="metrics">
+      <div class="section-head">
+        <h2><span class="section-kicker">04</span>Verified Engineering Numbers &amp; Paired Benchmark</h2>
+        <p class="section-note">Exact figures from repo verification and <code>BENCHMARK.md</code> (<code>standard</code> variant, 100 paired cases/policy).</p>
+      </div>
+
+      <div class="card table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Policy</th>
+              <th>Routing Rule</th>
+              <th class="num">Completed</th>
+              <th class="num">Abstained / Unresolved</th>
+              <th class="num">First Refusals</th>
+              <th class="num">Decision Changes</th>
+              <th class="num">Double Claims</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="mono"><strong>P0</strong></span></td>
+              <td>Nearest open route</td>
+              <td class="num">100</td>
+              <td class="num">0</td>
+              <td class="num">17 / 100 (17.0%)</td>
+              <td class="num">
+                <strong>137</strong>
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill warn" style="width:100%"></div></div>
+              </td>
+              <td class="num">0</td>
+            </tr>
+            <tr>
+              <td><span class="mono"><strong>P1</strong></span></td>
+              <td>Capable shortest route</td>
+              <td class="num">100</td>
+              <td class="num">0</td>
+              <td class="num">17 / 100 (17.0%)</td>
+              <td class="num">
+                92
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill muted" style="width:67.2%"></div></div>
+              </td>
+              <td class="num">0</td>
+            </tr>
+            <tr>
+              <td><span class="mono"><strong>P2</strong></span></td>
+              <td>Capability + fresh readiness + claims</td>
+              <td class="num">90</td>
+              <td class="num">10</td>
+              <td class="num">15 / 90 (16.67%)</td>
+              <td class="num">
+                35
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill muted" style="width:25.5%"></div></div>
+              </td>
+              <td class="num">0</td>
+            </tr>
+            <tr class="highlight-row">
+              <td><span class="mono"><strong>P3</strong></span></td>
+              <td><strong>Arrival Window</strong> (<code>P2</code> + time coverage)</td>
+              <td class="num"><strong>79</strong></td>
+              <td class="num"><strong>21</strong></td>
+              <td class="num">13 / 80 (16.25%)</td>
+              <td class="num">
+                <strong>37</strong> <span style="color:var(--emerald);font-size:0.78rem;">(−73% vs P0)</span>
+                <div class="bar-track" aria-hidden="true"><div class="bar-fill" style="width:27%"></div></div>
+              </td>
+              <td class="num"><strong>0</strong></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="callout">
+        <strong>Honest trade-off disclosure:</strong> On identical paired inputs where both completed, <code>P3</code> was faster in <code>5</code> closure cases, tied in <code>74</code>, and slower in <code>0</code>. However, the stricter arrival-coverage gate produced <strong><code>21</code> safe abstentions</strong> vs. <code>10</code> for <code>P2</code> (including <code>10</code> peak-traffic cases where worst-case ETA exceeded the desk deadline), explicitly routing those cases to human phone confirmation rather than presenting a false green. These figures describe synthetic model behavior — not clinical outcomes.
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong style="color:var(--forest);">Synthetic Hackathon Prototype Disclaimer</strong><br>
+        Arrival Window is a local-first Singularity 2.0 (PS-01) decision-support prototype using fictional readiness fixtures, a local directed graph, and zero real patient data. Demo role switching is not production authentication.
+      </div>
+      <a class="footer-cta" href="http://127.0.0.1:3000/">Open live app at http://127.0.0.1:3000/ →</a>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var ARCH_DATA = {
+        roles: {
+          layer: "LAYER 01 · CLIENT WORKSPACES",
+          title: "5 Scoped Role Views + Simulation Lab",
+          summary: "Each participant sees only the controls and fields authorized for their role, keeping the ambulance cab, hospital desk, and family link strictly decoupled.",
+          items: [
+            "<strong>Dispatch &amp; Split Director:</strong> Approves destinations and diversions; never fabricates hospital acceptance.",
+            "<strong>Hospital Desk (B / C):</strong> Acknowledges, accepts with signed deadline, extends, declines, or withdraws.",
+            "<strong>Clinical Crew &amp; Driver + GPS:</strong> Offline IndexedDB outbox + opt-in foreground GPS separate from virtual state.",
+            "<strong>Family Tracker &amp; Sim Lab:</strong> Expiring SHA-256 read-only link (no PII/coords); deterministic clock &amp; flood controls."
+          ],
+          files: ["components/", "src/view.ts", "src/offline.ts", "src/gps.ts"]
+        },
+        api: {
+          layer: "LAYER 02 · BOUNDARY & PROJECTION",
+          title: "Scoped Next.js /api Gate",
+          summary: "A single strict Node.js API gateway validates every command, enforces role-level allow-lists, and returns fresh non-cached role projections.",
+          items: [
+            "<strong>Role projection allow-lists:</strong> Unknown fields and unauthorized actions are rejected (<code>400</code> / <code>403</code>).",
+            "<strong>Idempotency keys:</strong> Safe retries return stored receipt outcomes without duplicate side effects.",
+            "<strong>Optimistic version + epoch:</strong> Prevents stale tabs or pre-reset clients from mutating live state.",
+            "<strong><code>Cache-Control: no-store</code>:</strong> Guarantees operational screens never display stale HTTP-cached readiness."
+          ],
+          files: ["app/api/route.ts", "src/api.ts", "src/view.ts"]
+        },
+        engine: {
+          layer: "LAYER 03 · PURE CORE DOMAIN",
+          title: "Deterministic Routing & Decision Engine",
+          summary: "Pure, side-effect-free TypeScript functions compute the Arrival Window margin identically across Dispatch, Desk, Crew, Driver, and benchmarks.",
+          items: [
+            "<strong>Directed graph:</strong> Evaluates open corridors, flood closures, and multipliers from the ambulance's current junction.",
+            "<strong>Hard capability &amp; freshness gates:</strong> Missing, stale, or reserved resources never silently pass.",
+            "<strong>Arrival Window math:</strong> Compares <code>deadline − latestETA</code> with explicit <code>COVERED / TIGHT / BREACH</code> states.",
+            "<strong>Care-first handoff exception:</strong> Missing/expired digital acceptance never blocks recording physical handoff (<code>reviewRequired: true</code>)."
+          ],
+          files: ["src/engine.ts", "src/lifecycle.ts", "src/roads.ts", "src/domain.ts"]
+        },
+        store: {
+          layer: "LAYER 04 · DURABILITY & CONCURRENCY",
+          title: "Transactional SQLite WAL",
+          summary: "All state transitions commit atomically inside Node.js built-in <code>node:sqlite</code> with strict schema constraints and partial unique indexes.",
+          items: [
+            "<strong><code>BEGIN IMMEDIATE</code> atomic claims:</strong> Serializes competing reservations so two cases never double-book the last slot.",
+            "<strong>20-race concurrency verified:</strong> Tested across two live SQLite connections competing for the last slot and team.",
+            "<strong>Append-only audit log:</strong> Every command, refusal, flood, diversion, and exception is recorded with actor and reason.",
+            "<strong>Offline replay receipts:</strong> Stores receipt key, fingerprint, case version, and HMAC-backed family link nonces."
+          ],
+          files: ["src/store.ts", "migrations/001.sql", "tests/race.test.ts"]
+        }
+      };
+
+      var archNodes = document.querySelectorAll(".arch-node");
+      var inspLayer = document.getElementById("insp-layer");
+      var inspTitle = document.getElementById("insp-title");
+      var inspSummary = document.getElementById("insp-summary");
+      var inspList = document.getElementById("insp-list");
+      var inspFiles = document.getElementById("insp-files");
+
+      function selectNode(id) {
+        var data = ARCH_DATA[id];
+        if (!data) return;
+        archNodes.forEach(function (node) {
+          var active = node.getAttribute("data-node") === id;
+          node.classList.toggle("active", active);
+          node.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        inspLayer.textContent = data.layer;
+        inspTitle.textContent = data.title;
+        inspSummary.textContent = data.summary;
+        inspList.innerHTML = data.items.map(function (item) {
+          return "<li>" + item + "</li>";
+        }).join("");
+        inspFiles.innerHTML = data.files.map(function (file) {
+          return '<span class="chip">' + file + "</span>";
+        }).join("");
+      }
+
+      archNodes.forEach(function (node) {
+        node.addEventListener("click", function () {
+          selectNode(node.getAttribute("data-node"));
+        });
+        node.addEventListener("keydown", function (e) {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            selectNode(node.getAttribute("data-node"));
+          }
+        });
+      });
+
+      /* Arrival Window 3-beat replay (scale: 17:00 = x 28, 18px/min) */
+      var xFor = function (min) { return 28 + min * 18; };
+      var BEATS = [
+        {
+          headline: "B · Sion commits through 17:16",
+          badgeText: "● +3 min COVERED",
+          badgeClass: "badge covered",
+          nowMin: 0,
+          etaLow: 10,
+          etaHigh: 13,
+          deadline: 16,
+          color: "#0F6B4B",
+          gapStart: 13,
+          gapWidth: 3,
+          etaLabel: "ETA 17:10–17:13",
+          deadlineLabel: "Commit 17:16",
+          clockLabel: "Clock 17:00",
+          marginLabel: "Margin = +3 min",
+          copy: "<strong>A · BKC</strong> has 0 available slots. Dispatch approves <strong>B · Sion</strong> (10–13 min ETA). Desk B acknowledges and signs a time-bounded commitment through <strong>17:16</strong>, leaving <strong>+3 min</strong> of buffer above latest arrival.",
+          math: "<span>Latest ETA: <strong>17:13</strong></span><span>Signed Commit: <strong>17:16</strong></span><span>Action: <strong>Hold claim at B</strong></span>",
+          mapJB: "#39C58D",
+          mapJBW: "3.5",
+          mapJBDash: "",
+          mapDetourOp: "0.35",
+          mapDetourColor: "#536E6C",
+          mapJC: "#5E7A77",
+          mapJCOp: "0.55",
+          mapFloodOp: "0",
+          mapNodeB: "#0F6B4B",
+          mapNodeC: "#1F4A47",
+          ambX: 46,
+          ambY: 94,
+          caption: "Open corridor to B · Sion via Kurla low road (10–13 min)."
+        },
+        {
+          headline: "Kurla low road floods at 17:04",
+          badgeText: "▲ −5 min BREACH",
+          badgeClass: "badge breach",
+          nowMin: 4,
+          etaLow: 17,
+          etaHigh: 21,
+          deadline: 16,
+          color: "#A32A29",
+          gapStart: 16,
+          gapWidth: 5,
+          etaLabel: "ETA 17:17–17:21",
+          deadlineLabel: "Commit 17:16",
+          clockLabel: "Clock 17:04",
+          marginLabel: "Margin = −5 min",
+          copy: "Mid-trip flooding closes <strong>J → B</strong> at Kurla Jct. Detouring via LBS Marg pushes latest ETA to <strong>17:21</strong> — <strong>5 minutes past</strong> Desk B's 17:16 deadline. No silent diversion: Dispatch requests reconfirmation (<code>min +5m / suggest 17:23</code>).",
+          math: "<span>Latest ETA: <strong>17:21</strong></span><span>Signed Commit: <strong>17:16</strong></span><span>Action: <strong>Reconfirm or divert</strong></span>",
+          mapJB: "#A32A29",
+          mapJBW: "2.5",
+          mapJBDash: "4 4",
+          mapDetourOp: "1",
+          mapDetourColor: "#E09A43",
+          mapJC: "#5E7A77",
+          mapJCOp: "0.65",
+          mapFloodOp: "1",
+          mapNodeB: "#A32A29",
+          mapNodeC: "#1F4A47",
+          ambX: 106,
+          ambY: 80,
+          caption: "Flood closes J → B. LBS Marg detour misses B's 17:16 window by 5 min."
+        },
+        {
+          headline: "Human-approved divert to C · Chembur",
+          badgeText: "● +7 min COVERED",
+          badgeClass: "badge covered",
+          nowMin: 4,
+          etaLow: 15,
+          etaHigh: 18,
+          deadline: 25,
+          color: "#0F6B4B",
+          gapStart: 18,
+          gapWidth: 7,
+          etaLabel: "ETA 17:15–17:18",
+          deadlineLabel: "Commit 17:25",
+          clockLabel: "Clock 17:04",
+          marginLabel: "Margin = +7 min",
+          copy: "Desk B declines extension (claims released automatically). Operator explicitly approves <strong>C · Chembur</strong> (11–14 min from Kurla Jct). Desk C signs through <strong>17:25</strong>, covering latest arrival <strong>17:18</strong> with <strong>+7 min</strong> margin.",
+          math: "<span>Latest ETA: <strong>17:18</strong></span><span>Signed Commit: <strong>17:25</strong></span><span>Action: <strong>Released B · Held C</strong></span>",
+          mapJB: "#60706E",
+          mapJBW: "1.8",
+          mapJBDash: "4 4",
+          mapDetourOp: "0.2",
+          mapDetourColor: "#536E6C",
+          mapJC: "#39C58D",
+          mapJCOp: "1",
+          mapFloodOp: "0.75",
+          mapNodeB: "#3A4E4C",
+          mapNodeC: "#0F6B4B",
+          ambX: 142,
+          ambY: 94,
+          caption: "Diversion approved by Dispatch. C · Chembur corridor active (17:15–17:18)."
+        }
+      ];
+
+      var beatBtns = document.querySelectorAll(".beat-btn");
+      var currentBeat = 0;
+      var timer = null;
+
+      function renderBeat(idx) {
+        currentBeat = idx;
+        var b = BEATS[idx];
+        beatBtns.forEach(function (btn, i) {
+          var active = i === idx;
+          btn.classList.toggle("active", active);
+          btn.setAttribute("aria-selected", active ? "true" : "false");
+        });
+
+        document.getElementById("beat-headline").textContent = b.headline;
+        var badge = document.getElementById("beat-badge");
+        badge.textContent = b.badgeText;
+        badge.className = b.badgeClass;
+        document.getElementById("beat-copy").innerHTML = b.copy;
+        document.getElementById("beat-math").innerHTML = b.math;
+
+        var etaX = xFor(b.etaLow);
+        var etaW = (b.etaHigh - b.etaLow) * 18;
+        var dlX = xFor(b.deadline);
+        var nowX = xFor(b.nowMin);
+
+        var commitZone = document.getElementById("svg-commit-zone");
+        commitZone.setAttribute("width", String(dlX - 28));
+        commitZone.setAttribute("fill", b.color);
+
+        var gapBar = document.getElementById("svg-gap-bar");
+        gapBar.setAttribute("x", String(xFor(b.gapStart)));
+        gapBar.setAttribute("width", String(b.gapWidth * 18));
+        gapBar.setAttribute("fill", b.color);
+
+        var etaBar = document.getElementById("svg-eta-bar");
+        etaBar.setAttribute("x", String(etaX));
+        etaBar.setAttribute("width", String(etaW));
+        etaBar.setAttribute("fill", b.color);
+
+        var etaLabel = document.getElementById("svg-eta-label");
+        etaLabel.setAttribute("x", String(etaX + etaW / 2));
+        etaLabel.textContent = b.etaLabel;
+
+        var dlLine = document.getElementById("svg-deadline-line");
+        dlLine.setAttribute("x1", String(dlX));
+        dlLine.setAttribute("x2", String(dlX));
+        document.getElementById("svg-deadline-dot").setAttribute("cx", String(dlX));
+        var dlText = document.getElementById("svg-deadline-label");
+        dlText.setAttribute("x", String(dlX));
+        dlText.textContent = b.deadlineLabel;
+
+        var nowLine = document.getElementById("svg-now-line");
+        nowLine.setAttribute("x1", String(nowX));
+        nowLine.setAttribute("x2", String(nowX));
+        var nowText = document.getElementById("svg-now-label");
+        nowText.setAttribute("x", String(nowX));
+        nowText.textContent = b.clockLabel;
+
+        var marginLabel = document.getElementById("svg-margin-label");
+        marginLabel.textContent = b.marginLabel;
+        marginLabel.setAttribute("fill", b.color);
+
+        var edgeJB = document.getElementById("map-edge-jb");
+        edgeJB.setAttribute("stroke", b.mapJB);
+        edgeJB.setAttribute("stroke-width", b.mapJBW);
+        edgeJB.setAttribute("stroke-dasharray", b.mapJBDash);
+
+        var edgeDetour = document.getElementById("map-edge-detour");
+        edgeDetour.setAttribute("opacity", b.mapDetourOp);
+        edgeDetour.setAttribute("stroke", b.mapDetourColor);
+
+        var edgeJC = document.getElementById("map-edge-jc");
+        edgeJC.setAttribute("stroke", b.mapJC);
+        edgeJC.setAttribute("opacity", b.mapJCOp);
+        edgeJC.setAttribute("stroke-width", idx === 2 ? "3.5" : "2.5");
+
+        document.getElementById("map-flood-mark").setAttribute("opacity", b.mapFloodOp);
+        document.getElementById("map-node-b").setAttribute("fill", b.mapNodeB);
+        document.getElementById("map-node-c").setAttribute("fill", b.mapNodeC);
+        document.getElementById("map-amb").setAttribute("cx", String(b.ambX));
+        document.getElementById("map-amb").setAttribute("cy", String(b.ambY));
+        document.getElementById("schematic-caption").textContent = b.caption;
+      }
+
+      beatBtns.forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          if (timer) {
+            clearInterval(timer);
+            timer = null;
+            document.getElementById("autoplay-btn").textContent = "Play sequence";
+          }
+          renderBeat(Number(btn.getAttribute("data-beat")));
+        });
+      });
+
+      var autoBtn = document.getElementById("autoplay-btn");
+      autoBtn.addEventListener("click", function () {
+        if (timer) {
+          clearInterval(timer);
+          timer = null;
+          autoBtn.textContent = "Play sequence";
+          return;
+        }
+        autoBtn.textContent = "Pause sequence";
+        renderBeat((currentBeat + 1) % BEATS.length);
+        timer = setInterval(function () {
+          renderBeat((currentBeat + 1) % BEATS.length);
+        }, 2200);
+      });
+
+      /* Provenance filter */
+      var filterPills = document.querySelectorAll(".filter-pill");
+      var provRows = document.querySelectorAll("#provenance tbody tr");
+      filterPills.forEach(function (pill) {
+        pill.addEventListener("click", function () {
+          var mode = pill.getAttribute("data-filter");
+          filterPills.forEach(function (p) {
+            p.classList.toggle("active", p === pill);
+          });
+          provRows.forEach(function (row) {
+            var show = mode === "all" || row.getAttribute("data-kind") === mode;
+            row.classList.toggle("hidden-row", !show);
+          });
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

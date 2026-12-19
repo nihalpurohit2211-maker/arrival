@@ -8,7 +8,7 @@ import { evaluateFixAge, startDeviceGpsWatch, type GpsFix } from '../src/gps.ts'
 import { time, type Send } from './shared'
 import { RouteMap } from './RouteMap'
 import { WindowBar } from './WindowBar'
-import { RESOURCE_GROUPS, RESOURCE_META, resourceShort } from './resources'
+import { RESOURCE_GROUPS, RESOURCE_META, resourceLabel, resourceShort } from './resources'
 import { humanizeHandoffReason } from './AuditTimeline'
 
 type WorkspaceProps = {
@@ -369,6 +369,51 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
   const [preset, setPreset] = useState<PresetId | undefined>(v.preset)
   const [search, setSearch] = useState('')
   const [dirty, setDirty] = useState(false)
+  const [handoffChecks, setHandoffChecks] = useState<Record<string, boolean>>({})
+  const [handoffNote, setHandoffNote] = useState('')
+
+  const handoffStorageKey = `aw-handoff-local:${v.caseId}:${v.epoch ?? '0'}`
+
+  useEffect(() => {
+    try {
+      const raw = window.sessionStorage.getItem(handoffStorageKey)
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          checks?: Record<string, boolean>
+          note?: string
+        }
+        setHandoffChecks(parsed.checks && typeof parsed.checks === 'object' ? parsed.checks : {})
+        setHandoffNote(typeof parsed.note === 'string' ? parsed.note : '')
+      } else {
+        setHandoffChecks({})
+        setHandoffNote('')
+      }
+    } catch {
+      setHandoffChecks({})
+      setHandoffNote('')
+    }
+  }, [handoffStorageKey])
+
+  const persistHandoffLocal = (checks: Record<string, boolean>, note: string) => {
+    try {
+      window.sessionStorage.setItem(handoffStorageKey, JSON.stringify({ checks, note }))
+    } catch {
+      // ignore sessionStorage quota / privacy errors
+    }
+  }
+
+  const toggleHandoffCheck = (code: Resource) => {
+    setHandoffChecks((prev) => {
+      const next = { ...prev, [code]: !prev[code] }
+      persistHandoffLocal(next, handoffNote)
+      return next
+    })
+  }
+
+  const updateHandoffNote = (nextNote: string) => {
+    setHandoffNote(nextNote)
+    persistHandoffLocal(handoffChecks, nextNote)
+  }
 
   // Keep draft needs in sync with server updates when user is not mid-edit
   const serverNeedsKey = (v.needs ?? []).join(',')
@@ -487,6 +532,161 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
           min-height: 44px;
           padding: 10px 18px;
           align-self: flex-start;
+        }
+        .aw-mw-hf-card {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+        }
+        .aw-mw-hf-hero {
+          border-radius: 12px;
+          padding: 16px 18px;
+          border: 1px solid var(--border);
+          display: flex;
+          flex-direction: column;
+          gap: 8px;
+        }
+        .aw-mw-hf-hero.is-clean {
+          background: linear-gradient(135deg, #ecf8f2 0%, #f6fbf8 100%);
+          border-color: #b7dec8;
+          color: #0e4f37;
+        }
+        .aw-mw-hf-hero.is-exception {
+          background: linear-gradient(135deg, #fef6e6 0%, #fffaf0 100%);
+          border-color: #e6c687;
+          color: #6b450b;
+        }
+        .aw-mw-hf-hero-top {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+        .aw-mw-hf-hero h3 {
+          margin: 0;
+          font-size: 18px;
+          line-height: 1.25;
+          letter-spacing: -0.01em;
+        }
+        .aw-mw-hf-meta {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          gap: 8px 14px;
+          font-size: 13px;
+          opacity: 0.92;
+        }
+        .aw-mw-hf-meta-item {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          white-space: nowrap;
+        }
+        .aw-mw-hf-stamp {
+          background: #fdf4e3;
+          border: 1px solid #e6c687;
+          border-left: 4px solid #c27d12;
+          border-radius: 10px;
+          padding: 12px 14px;
+          color: #5c3a06;
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          font-size: 13.5px;
+          line-height: 1.4;
+        }
+        .aw-mw-hf-stamp-meta {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 6px 14px;
+          font-size: 12px;
+          color: #7a5216;
+        }
+        .aw-mw-hf-section {
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          padding: 12px 14px;
+          background: #fafbf9;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .aw-mw-hf-section-head {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          flex-wrap: wrap;
+        }
+        .aw-mw-hf-section-head h3 {
+          margin: 0;
+          font-size: 14px;
+          color: var(--forest);
+        }
+        .aw-mw-hf-checklist {
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+          gap: 8px;
+        }
+        .aw-mw-hf-check {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          padding: 9px 11px;
+          border-radius: 8px;
+          border: 1px solid var(--border);
+          background: var(--surface);
+          cursor: pointer;
+          font-size: 13px;
+          transition: border-color 120ms ease, background 120ms ease;
+        }
+        .aw-mw-hf-check.is-done {
+          border-color: var(--approved);
+          background: #eef7f2;
+        }
+        .aw-mw-hf-check input {
+          min-height: auto;
+          padding: 0;
+          width: 16px;
+          height: 16px;
+          flex: 0 0 auto;
+        }
+        .aw-mw-hf-check-copy {
+          display: flex;
+          flex-direction: column;
+          min-width: 0;
+        }
+        .aw-mw-hf-check-copy small {
+          color: var(--muted);
+          font-size: 11px;
+        }
+        .aw-mw-hf-note {
+          width: 100%;
+          min-height: 76px;
+          resize: vertical;
+          padding: 10px 12px;
+          border-radius: 8px;
+          border: 1px solid var(--border);
+          background: var(--surface);
+          font-family: inherit;
+          font-size: 13.5px;
+          line-height: 1.4;
+          color: var(--ink, #1b2826);
+        }
+        .aw-mw-hf-actions {
+          display: flex;
+          flex-wrap: wrap;
+          gap: 8px;
+          align-items: center;
+          padding-top: 4px;
+        }
+        .aw-mw-hf-actions a {
+          min-height: 38px;
+          padding: 8px 14px;
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
         }
       `}</style>
 
@@ -747,12 +947,141 @@ export function CrewWorkspace({ v, send, offline, pending }: WorkspaceProps) {
             </button>
           )}
 
-          {v.handoffException && (
-            <div className="ia-banner-warn">
-              <strong>Audited exception recorded:</strong>{' '}
-              {humanizeHandoffReason(v.handoffException.reason)} at{' '}
-              {time(v.handoffException.at)} IST
-              {v.handoffException.reviewRequired && ' · Dispatch review required'}
+          {(v.journey === 'handoff' || v.handoffException) && (
+            <div className="aw-mw-hf-card">
+              {/* Status Hero Strip */}
+              <div
+                className={
+                  'aw-mw-hf-hero ' + (v.handoffException ? 'is-exception' : 'is-clean')
+                }
+                role="status"
+              >
+                <div className="aw-mw-hf-hero-top">
+                  <h3>
+                    {v.handoffException
+                      ? '▲ Care-first handoff recorded · Review required'
+                      : '✓ Handoff recorded'}
+                  </h3>
+                  <span className="ia-chip ia-chip-neutral">v{v.version}</span>
+                </div>
+                <div className="aw-mw-hf-meta">
+                  <span className="aw-mw-hf-meta-item">
+                    <strong>Destination:</strong> {placeLabel(v.destination)}
+                  </span>
+                  <span className="aw-mw-hf-meta-item">
+                    <strong>Case:</strong> {v.caseId.toUpperCase()}
+                  </span>
+                  <span className="aw-mw-hf-meta-item">
+                    <strong>Recorded:</strong> {time(v.handoffException?.at ?? v.updatedAt)} IST
+                  </span>
+                </div>
+              </div>
+
+              {/* Audited Exception Stamp */}
+              {v.handoffException && (
+                <div className="aw-mw-hf-stamp" role="alert">
+                  <div>
+                    <strong>Audited exception recorded:</strong>{' '}
+                    {humanizeHandoffReason(v.handoffException.reason)} at{' '}
+                    {time(v.handoffException.at)} IST
+                    {v.handoffException.reviewRequired && ' · Dispatch review required'}
+                  </div>
+                  <div className="aw-mw-hf-stamp-meta">
+                    <span>
+                      <strong>Actor:</strong>{' '}
+                      {v.handoffException.actor[0].toUpperCase() +
+                        v.handoffException.actor.slice(1)}
+                    </span>
+                    <span>
+                      <em>
+                        Digital acceptance never delayed patient care · Flagged for dispatch review
+                      </em>
+                    </span>
+                  </div>
+                </div>
+              )}
+
+              {/* Clinical Requirements Handed Over Checklist */}
+              <section
+                className="aw-mw-hf-section"
+                aria-label="Clinical requirements handed over checklist"
+              >
+                <div className="aw-mw-hf-section-head">
+                  <h3>Clinical requirements handed over</h3>
+                  <span className="ia-chip ia-chip-neutral">
+                    Local crew checklist (this tablet only)
+                  </span>
+                </div>
+                {v.needs && v.needs.length > 0 ? (
+                  <>
+                    <div className="aw-mw-hf-checklist">
+                      {v.needs.map((code) => {
+                        const done = Boolean(handoffChecks[code])
+                        return (
+                          <label
+                            key={code}
+                            className={'aw-mw-hf-check' + (done ? ' is-done' : '')}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={done}
+                              onChange={() => toggleHandoffCheck(code)}
+                            />
+                            <span className="aw-mw-hf-check-copy">
+                              <strong>{resourceLabel(code)}</strong>
+                              <small>
+                                {resourceShort(code)} ·{' '}
+                                {done ? 'Receiving team confirmed' : 'Tap to confirm handover'}
+                              </small>
+                            </span>
+                          </label>
+                        )
+                      })}
+                    </div>
+                    <span className="ia-muted" style={{ fontSize: 12 }}>
+                      {v.needs.filter((c) => handoffChecks[c]).length} / {v.needs.length}{' '}
+                      requirements checked off locally on this tablet.
+                    </span>
+                  </>
+                ) : (
+                  <p className="ia-muted" style={{ margin: 0 }}>
+                    No specific clinical requirements listed for this transfer.
+                  </p>
+                )}
+              </section>
+
+              {/* Local Handoff Note & Verbal Order */}
+              <section className="aw-mw-hf-section" aria-label="Local handoff note">
+                <div className="aw-mw-hf-section-head">
+                  <h3>Handoff note &amp; verbal order</h3>
+                  <span className="ia-muted" style={{ fontSize: 12 }}>
+                    Optional · Saved locally on this tablet only
+                  </span>
+                </div>
+                <textarea
+                  className="aw-mw-hf-note"
+                  placeholder="Record receiving clinician name, verbal order, or bedside caveat (stays on this tablet)…"
+                  value={handoffNote}
+                  onChange={(e) => updateHandoffNote(e.target.value)}
+                  maxLength={500}
+                />
+              </section>
+
+              {/* Next actions row */}
+              <div className="aw-mw-hf-actions">
+                <a className="ia-btn-primary" href={`/?role=dispatch&caseId=${v.caseId}`}>
+                  Open Dispatch Review
+                </a>
+                <a
+                  className="ia-btn-secondary"
+                  href={`/?role=desk&facility=${v.destination ?? 'B'}&caseId=${v.caseId}`}
+                >
+                  Open Hospital Desk
+                </a>
+                <a className="ia-btn-sm" href="/#seats">
+                  Switch Role
+                </a>
+              </div>
             </div>
           )}
         </div>

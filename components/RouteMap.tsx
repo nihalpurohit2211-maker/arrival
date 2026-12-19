@@ -10,6 +10,11 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from 'react'
 import { edges } from '../src/roads.ts'
+import {
+  MUMBAI_CONTEXT_ATTRIBUTION,
+  MUMBAI_CONTEXT_HOSPITALS,
+  MUMBAI_FLOOD_ZONES,
+} from '../src/mumbaiContext.ts'
 import type { Option } from '../src/domain.ts'
 import type { View } from '../src/view.ts'
 import type { GpsFix } from '../src/gps.ts'
@@ -37,6 +42,7 @@ import {
 type HoverInfo =
   | { kind: 'edge'; id: string; x: number; y: number }
   | { kind: 'node'; id: string; x: number; y: number }
+  | { kind: 'osm-hospital'; id: string; x: number; y: number }
   | { kind: 'gps'; x: number; y: number }
   | null
 
@@ -209,9 +215,9 @@ function formatStatusLabel(status?: 'qualified' | 'unverified' | 'unavailable', 
 }
 
 const GHOST_UNIT_OFFSETS: Record<string, { dx: number; dy: number }> = {
-  K: { dx: 18, dy: 24 },
-  J: { dx: -24, dy: -22 },
-  L: { dx: 24, dy: -16 },
+  K: { dx: 0, dy: -46 },
+  J: { dx: -24, dy: -36 },
+  L: { dx: 24, dy: -20 },
   A: { dx: 24, dy: 20 },
   B: { dx: -24, dy: 24 },
   C: { dx: -24, dy: -24 },
@@ -232,6 +238,7 @@ export function RouteMap({
   onSelectFacility?: (id: string) => void
 }) {
   const [schematic, setSchematic] = useState(false)
+  const [showCivic, setShowCivic] = useState(true)
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState<Point>({ x: 0, y: 0 })
   const [isDragging, setIsDragging] = useState(false)
@@ -250,6 +257,7 @@ export function RouteMap({
   } | null>(null)
 
   const mapMode: 'atlas' | 'schematic' = schematic ? 'schematic' : 'atlas'
+  const civicActive = showCivic && !schematic
 
   // Smooth animated ambulance marker state
   const targetNodeId = v.position && CORRIDOR_NODES[v.position] ? v.position : null
@@ -687,6 +695,19 @@ export function RouteMap({
         lines,
       }
     }
+    if (hover.kind === 'osm-hospital') {
+      const h = MUMBAI_CONTEXT_HOSPITALS.find((x) => x.id === hover.id)
+      if (!h) return null
+      return {
+        title: h.name,
+        badge: 'OSM context',
+        badgeTone: 'neutral',
+        lines: [
+          `Context only — no live capacity · ${h.sourceRef}`,
+          `${h.area} · ${h.lat.toFixed(5)}, ${h.lng.toFixed(5)}`,
+        ],
+      }
+    }
     if (hover.kind === 'gps' && gpsFix && hasDeviceCoords) {
       return {
         title: 'Device GPS fix',
@@ -773,6 +794,16 @@ export function RouteMap({
             aria-pressed={schematic}
           >
             {schematic ? 'Atlas' : 'Schematic'}
+          </button>
+          <button
+            type="button"
+            className={'ia-btn-sm' + (civicActive ? ' is-active' : '')}
+            onClick={() => setShowCivic((c) => !c)}
+            aria-pressed={civicActive}
+            disabled={schematic}
+            title={MUMBAI_CONTEXT_ATTRIBUTION}
+          >
+            OSM
           </button>
         </div>
       </div>
@@ -921,11 +952,45 @@ export function RouteMap({
             </g>
           )}
 
+          {/* Static BMC chronic waterlogging reference hotspots (Atlas mode + civic layer) */}
+          {civicActive && (
+            <g aria-label="BMC chronic waterlogging reference zones">
+              {MUMBAI_FLOOD_ZONES.filter(
+                (z) => !(closed.length > 0 && z.id === 'MUM_FZ_SION_GANDHI'),
+              ).map((z) => (
+                <g key={z.id} opacity="0.28">
+                  <title>{z.name} · BMC static hotspot</title>
+                  <ellipse
+                    cx={z.x}
+                    cy={z.y}
+                    rx={z.rx}
+                    ry={z.ry}
+                    fill="#D97706"
+                    fillOpacity="0.28"
+                    stroke="#B7791F"
+                    strokeWidth="1.2"
+                    strokeDasharray="4 3"
+                  />
+                </g>
+              ))}
+            </g>
+          )}
+
           {/* Subtle watermark attribution on canvas */}
           <g pointerEvents="none" opacity={schematic ? 0.78 : 0.9}>
-            <rect x="12" y={MAP_HEIGHT - 27} width="252" height="18" rx="4" fill="#F5F5F0" opacity="0.9" />
+            <rect
+              x="12"
+              y={MAP_HEIGHT - 27}
+              width={civicActive ? 392 : 252}
+              height="18"
+              rx="4"
+              fill="#F5F5F0"
+              opacity="0.9"
+            />
             <text x="19" y={MAP_HEIGHT - 14.5} fontSize="9.5" fontWeight="600" fill="#526461">
-              Illustrative Mumbai corridor · Simulated local graph
+              {civicActive
+                ? 'Illustrative Mumbai corridor · Simulated graph · © OpenStreetMap contributors'
+                : 'Illustrative Mumbai corridor · Simulated local graph'}
             </text>
           </g>
 
@@ -1088,6 +1153,43 @@ export function RouteMap({
               </g>
             )
           })}
+
+          {/* Real OpenStreetMap Mumbai hospital context markers (subordinate, read-only, no live capacity) */}
+          {civicActive && (
+            <g aria-label="OpenStreetMap Mumbai hospital context locations">
+              {MUMBAI_CONTEXT_HOSPITALS.map((h) => {
+                const isHov = hover?.kind === 'osm-hospital' && hover.id === h.id
+                return (
+                  <g
+                    key={h.id}
+                    transform={`translate(${h.x} ${h.y})`}
+                    opacity={isHov ? 1 : 0.68}
+                    style={{ cursor: 'help' }}
+                    onPointerEnter={() => setHover({ kind: 'osm-hospital', id: h.id, x: h.x, y: h.y })}
+                    onPointerLeave={() =>
+                      setHover((cur) => (cur?.kind === 'osm-hospital' && cur.id === h.id ? null : cur))
+                    }
+                  >
+                    <title>{`${h.name} · Context only — no live capacity · ${h.sourceRef}`}</title>
+                    <circle r="10" fill="transparent" />
+                    <circle
+                      r={isHov ? 5.6 : 4.6}
+                      fill="#FFFFFF"
+                      fillOpacity="0.88"
+                      stroke="#526461"
+                      strokeWidth="1.25"
+                    />
+                    <path
+                      d="M-2.2 0H2.2M0 -2.2V2.2"
+                      stroke="#526461"
+                      strokeWidth="1.15"
+                      strokeLinecap="round"
+                    />
+                  </g>
+                )
+              })}
+            </g>
+          )}
 
           {/* Device GPS pin + accuracy uncertainty ring (D-02) — distinct from simulated ambulance */}
           {gpsPoint && gpsFix && (
@@ -1313,19 +1415,18 @@ export function RouteMap({
             return list.map((c, idx) => {
               const badgeStroke = ['BREACH', 'DECLINED', 'WITHDRAWN', 'EXPIRED', 'ROUTE_UNRESOLVED'].includes(c.coverage)
                 ? '#CF483D'
-                : c.coverage === 'TIGHT'
-                  ? '#B7791F'
-                  : '#6B7F94'
+                : '#B7791F'
               const label = (c.ambulance || c.caseId).toUpperCase()
               const shortLabel = label.length > 8 ? c.caseId.toUpperCase() : label
-              const gw = Math.max(40, Math.ceil(shortLabel.length * 5.8 + 16))
+              const gw = Math.max(42, Math.ceil(shortLabel.length * 6.0 + 18))
               const gx = Math.max(8, Math.min(MAP_WIDTH - gw - 8, node.x + baseOffset.dx - gw / 2))
-              const gy = Math.max(8, Math.min(MAP_HEIGHT - 22, node.y + baseOffset.dy + idx * 17))
+              const gy = Math.max(8, Math.min(MAP_HEIGHT - 22, node.y + baseOffset.dy - idx * 17))
               return (
                 <g
                   key={'ghost-' + c.caseId}
                   transform={`translate(${gx.toFixed(1)} ${gy.toFixed(1)})`}
-                  opacity="0.88"
+                  opacity="0.96"
+                  filter="url(#ia-rm-pill-shadow)"
                 >
                   <title>
                     {c.caseId.toUpperCase()} ({c.ambulance}) · {c.coverage}
@@ -1335,20 +1436,19 @@ export function RouteMap({
                     width={gw}
                     height="15"
                     rx="7.5"
-                    fill="#FFFFFF"
-                    fillOpacity="0.92"
+                    fill="#FFFBEB"
+                    fillOpacity="0.97"
                     stroke={badgeStroke}
-                    strokeWidth="1.2"
-                    strokeDasharray="3 2"
+                    strokeWidth="1.3"
                   />
-                  <circle cx="7" cy="7.5" r="2.6" fill={badgeStroke} />
+                  <circle cx="7.5" cy="7.5" r="2.7" fill={badgeStroke} />
                   <text
                     x={gw / 2 + 4}
                     y="10.4"
                     textAnchor="middle"
                     fontSize="8.6"
-                    fontWeight="700"
-                    fill="#384947"
+                    fontWeight="800"
+                    fill="#5C3B09"
                   >
                     {shortLabel}
                   </text>

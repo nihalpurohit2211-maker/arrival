@@ -10,6 +10,25 @@ import { RESOURCE_GROUPS, RESOURCE_META, resourceLabel, resourceShort } from './
 
 const STEPPER_RESOURCES: Resource[] = ['slot', 'team', 'ventilator', 'icu']
 
+const SHORT_CAP_LABELS: Partial<Record<Resource, string>> = {
+  neurosurgery: 'Neuro',
+  paediatrics: 'Paeds',
+  cardiology: 'Cardio',
+  obstetrics: 'OB/GYN',
+  isolation: 'Isolation',
+  wideBore: 'Wide-bore',
+  blood: 'Blood',
+  dialysis: 'Dialysis',
+  bariatric: 'Bariatric',
+  theatre: 'Theatre',
+  oxygen: 'Oxygen',
+  stroke: 'Stroke',
+  burns: 'Burns',
+  trauma: 'Trauma',
+  ct: 'CT',
+  mri: 'MRI',
+}
+
 function computeAcceptUntil(v: View, facility: string): number {
   const isReconfirm = v.alert?.status === 'reconfirm'
   if (v.eta && v.eta[1] != null) {
@@ -206,6 +225,9 @@ export function DeskWorkspace({
       <style>{`
         .ia-desk-layout {
           padding-bottom: 18px;
+          min-width: 0;
+          max-width: 100%;
+          overflow-x: clip;
         }
         .ia-desk-grid {
           padding-bottom: 72px;
@@ -332,15 +354,15 @@ export function DeskWorkspace({
           display: inline-flex;
           align-items: center;
           justify-content: space-between;
-          gap: 6px;
+          gap: 4px;
           min-width: 0;
           min-height: 34px;
-          padding: 5px 10px;
+          padding: 5px 8px;
           border-radius: 999px;
           border: 1.5px solid #c6d2cd;
           background: #ffffff;
           color: #475569;
-          font-size: 12px;
+          font-size: 11.5px;
           font-weight: 600;
           cursor: pointer;
           transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease;
@@ -361,8 +383,6 @@ export function DeskWorkspace({
           cursor: not-allowed;
         }
         .ia-toggle-name {
-          overflow: hidden;
-          text-overflow: ellipsis;
           white-space: nowrap;
         }
         .ia-toggle-state {
@@ -415,6 +435,20 @@ export function DeskWorkspace({
         .ia-desk-withdraw-btn:disabled {
           opacity: 0.45;
         }
+        .ia-desk-committed-badge {
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 4px 10px;
+          border-radius: 999px;
+          background: #dcfce7;
+          border: 1px solid #16a34a;
+          color: #14532d;
+          font-size: 12px;
+          font-weight: 700;
+          letter-spacing: 0.01em;
+          white-space: nowrap;
+        }
         @media (max-width: 900px) {
           .ia-desk-secondary-actions {
             flex: 1 1 100%;
@@ -423,6 +457,11 @@ export function DeskWorkspace({
             padding-top: 8px;
             border-left: 0;
             border-top: 1px solid var(--border-subtle, #e5ebe8);
+          }
+        }
+        @media (max-width: 390px) {
+          .ia-toggle-grid {
+            grid-template-columns: 1fr;
           }
         }
       `}</style>
@@ -854,7 +893,7 @@ export function DeskWorkspace({
                         })
                       }
                     >
-                      <span className="ia-toggle-name">{resourceShort(r)}</span>
+                      <span className="ia-toggle-name">{SHORT_CAP_LABELS[r] ?? resourceShort(r)}</span>
                       <span className="ia-toggle-state">{isOn ? 'ON' : 'OFF'}</span>
                     </button>
                   )
@@ -993,6 +1032,12 @@ export function DeskWorkspace({
           >
             Accept through {time(primaryAcceptUntil)}
           </button>
+
+          {a?.status === 'accepted' && !closed && (
+            <span className="ia-desk-committed-badge" role="status">
+              ✓ Committed
+            </span>
+          )}
 
           <div className="ia-custom-accept" style={{ flexWrap: 'wrap', gap: 6 }}>
             <button
