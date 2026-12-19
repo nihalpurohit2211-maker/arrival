@@ -6,3 +6,4 @@ node_modules/
 .data/
 *.family-secret
 next-env.d.ts
+.opencode/
