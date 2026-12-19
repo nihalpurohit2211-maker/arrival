@@ -52,7 +52,10 @@ function deriveStepFromView(v: View): number {
     // Alternative branch: Desk B extended past 17:21 after the flood
     return 4
   }
-  if (v.destination === 'C' && v.alert?.status === 'accepted') return 4
+  if (v.destination === 'C') {
+    // C accepted is step 5; C approved / pre-alerted but not yet accepted is still step 4.
+    return v.alert?.status === 'accepted' ? 4 : 3
+  }
   if (v.alert?.status === 'declined' || v.decision?.window.coverage === 'DECLINED') return 3
   if (
     flooded ||
@@ -153,21 +156,21 @@ export function DemoDirector({
 
   // Keep stepIndex and observed state synced with live server state (including same-epoch external actions)
   useEffect(() => {
-    if (!v || runningRef.current) return
-    const derived = deriveStepFromView(v)
+    if (!v || busy || runningRef.current) return
+    setStepIndex(deriveStepFromView(v))
+    setObserved(summarizeObserved(v))
     if (!didMountSyncRef.current || syncedEpochRef.current !== v.epoch) {
       didMountSyncRef.current = true
       syncedEpochRef.current = v.epoch
-      setStepIndex(derived)
       setErrorNote(null)
-    } else {
-      setStepIndex(derived)
     }
-    setObserved(summarizeObserved(v))
-  }, [v])
+  }, [v, busy])
 
   const isTerminal = v?.journey === 'handoff' || v?.journey === 'cancelled'
   const controlsBusy = busy || busyExternal
+  // N-04: derive the displayed stage from the live view whenever a scripted step is not running.
+  const liveStep = v ? deriveStepFromView(v) : stepIndex
+  const displayStep = busy ? stepIndex : liveStep
 
   const resetFixture = async () => {
     if (runningRef.current) return
@@ -429,16 +432,16 @@ export function DemoDirector({
   useEffect(() => {
     if (!playing || busy || busyExternal || isTerminal) return
     const timer = setTimeout(() => {
-      if (!runningRef.current) void runStep(stepIndex)
+      if (!runningRef.current) void runStep(liveStep)
     }, speed === 2 ? 900 : 1800)
     return () => clearTimeout(timer)
-  }, [playing, stepIndex, speed, busy])
+  }, [playing, liveStep, speed, busy, busyExternal, isTerminal])
 
   useEffect(() => {
     if (isTerminal && playing) setPlaying(false)
   }, [isTerminal, playing])
 
-  const current = STEPS[Math.min(stepIndex, STEPS.length - 1)]
+  const current = STEPS[Math.min(displayStep, STEPS.length - 1)]
 
   return (
     <aside className="ia-director-bar" aria-label="Demo Director">
@@ -463,10 +466,15 @@ export function DemoDirector({
       `}</style>
       <div className="ia-director-info">
         <span className="ia-chip ia-chip-ok" style={{ alignSelf: 'flex-start' }}>
-          DEMO DIRECTOR · {Math.min(stepIndex + 1, STEPS.length)}/{STEPS.length} (Simulated actors)
+          DEMO DIRECTOR · {busy || !v ? 'STEP' : 'LIVE STAGE'}{' '}
+          {Math.min(displayStep + 1, STEPS.length)}/{STEPS.length} (Simulated actors)
         </span>
         <strong>
-          {isTerminal ? '6 · Complete — Handoff recorded' : current.title}
+          {isTerminal
+            ? v?.journey === 'cancelled'
+              ? '6 · Complete — Case cancelled'
+              : '6 · Complete — Handoff recorded'
+            : current.title}
         </strong>
         <div className="aw-dd-readout">
           <span>
@@ -489,7 +497,7 @@ export function DemoDirector({
         <button
           type="button"
           disabled={controlsBusy || isTerminal}
-          onClick={() => void runStep(stepIndex)}
+          onClick={() => void runStep(liveStep)}
         >
           Next step
         </button>

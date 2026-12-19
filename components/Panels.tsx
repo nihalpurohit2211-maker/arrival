@@ -255,18 +255,20 @@ export function Simulation({ v, send }: Props) {
               </li>
             ))}
           </ul>
-          <hr />
-          <WindowBar
-            now={v.now}
-            destination={v.destination}
-            journey={v.journey}
-            alert={v.alert}
-            windowState={w}
-            earliest={v.destination ? v.eta?.[0] : null}
-            latest={v.destination ? v.eta?.[1] : null}
-            compact
-          />
         </section>
+      </div>
+
+      {/* N-02: full-width arrival window below the grid instead of crushed inside the 310px rail */}
+      <div style={{ marginTop: 10 }}>
+        <WindowBar
+          now={v.now}
+          destination={v.destination}
+          journey={v.journey}
+          alert={v.alert}
+          windowState={w}
+          earliest={v.destination ? v.eta?.[0] : null}
+          latest={v.destination ? v.eta?.[1] : null}
+        />
       </div>
     </div>
   )
