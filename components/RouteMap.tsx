@@ -20,8 +20,10 @@ import type { View } from '../src/view.ts'
 import type { GpsFix } from '../src/gps.ts'
 import { time } from './shared'
 import {
-  AMBULANCE_ASSET_URL,
+  AMBULANCE_SPRITES,
   CORRIDOR_NODES,
+  FLOOD_WASH_URL,
+  HOSPITAL_SPRITES,
   MAP_ASSET_URL,
   MAP_HEIGHT,
   MAP_WIDTH,
@@ -31,11 +33,13 @@ import {
   getAtlasPairInfo,
   getClosedEdgeLabel,
   getEdgeGeometry,
+  headingFromVector,
   isFacilityNode,
   metersToMapRadius,
   projectGpsToMap,
   sampleQuadBezier,
   shouldShowFacilityD,
+  type AmbulanceHeading,
   type Point,
 } from './mapCorridor'
 
@@ -49,7 +53,8 @@ type HoverInfo =
 type AnimState = {
   x: number
   y: number
-  facingLeft: boolean
+  heading: AmbulanceHeading
+  moving: boolean
 }
 
 const ANIM_DURATION_MS = 720
@@ -81,12 +86,11 @@ const SCOPED_CSS = `
 .ia-map-stage .ia-rm-viewport {
   position: relative;
   width: 100%;
-  aspect-ratio: 16 / 9;
-  min-height: 200px;
-  max-height: 295px;
-  height: auto;
-  flex: 0 0 auto;
+  min-height: 290px;
+  height: 100%;
+  flex: 1 1 auto;
   overflow: hidden;
+  border-radius: var(--radius, 10px);
 }
 .ia-map-stage.ia-map-bleed .ia-rm-viewport {
   min-height: 240px;
@@ -96,85 +100,177 @@ const SCOPED_CSS = `
   position: absolute;
   inset: 0;
   display: block;
-  width: 100% !important;
-  height: 100% !important;
-  max-height: none !important;
+  width: 100%;
+  height: 100%;
+  max-height: none;
 }
-.ia-rm-head-tight {
-  flex-wrap: nowrap !important;
-  gap: 6px !important;
-  min-width: 0;
+.ia-map-float-tl,
+.ia-map-float-tr,
+.ia-map-float-bl,
+.ia-map-float-br {
+  position: absolute;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100% - 20px);
 }
-.ia-rm-head-tight .ia-map-title {
-  flex-wrap: nowrap !important;
-  min-width: 0;
-  overflow: hidden;
-  flex: 1 1 auto;
+.ia-map-float-tl {
+  top: 10px;
+  left: 10px;
+  flex-wrap: wrap;
 }
-.ia-rm-head-tight .ia-map-sub {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.ia-map-float-tr {
+  top: 10px;
+  right: 10px;
+}
+.ia-map-float-bl {
+  bottom: 10px;
+  left: 10px;
+  flex-wrap: wrap;
+}
+.ia-map-float-br {
+  bottom: 10px;
+  right: 10px;
+}
+.ia-map-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(250, 250, 246, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(18, 59, 58, 0.14);
+  box-shadow: 0 2px 10px rgba(15, 47, 46, 0.08);
   font-size: 11.5px;
+  line-height: 1.25;
+  color: var(--graphite, #22302e);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
-.ia-rm-head-tight .ia-map-controls {
-  flex-wrap: nowrap;
+.ia-map-pill.is-alert {
+  background: rgba(253, 236, 235, 0.94);
+  border-color: rgba(185, 43, 39, 0.34);
+  color: var(--critical, #b92b27);
+  font-weight: 600;
+}
+.ia-map-float-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(250, 250, 246, 0.88);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(18, 59, 58, 0.14);
+  box-shadow: 0 2px 10px rgba(15, 47, 46, 0.08);
+}
+.ia-map-float-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--graphite, #22302e);
+  border-radius: 999px;
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.ia-map-float-btn:hover:not(:disabled) {
+  background: rgba(18, 59, 58, 0.08);
+}
+.ia-map-float-btn.is-active {
+  background: var(--forest, #123b3a);
+  color: #ffffff;
+}
+.ia-map-float-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.ia-map-float-sep {
+  width: 1px;
+  height: 14px;
+  background: rgba(18, 59, 58, 0.16);
+  margin: 0 2px;
   flex: 0 0 auto;
-  gap: 3px;
 }
-.ia-rm-head-tight .ia-map-controls .ia-btn-sm {
-  white-space: nowrap;
-  padding: 3px 7px;
-  min-height: 26px;
+.ia-map-float-legend {
+  gap: 9px;
+  font-size: 11px;
+  color: var(--muted, #4b5e5b);
+  font-weight: 500;
+}
+.ia-map-float-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ia-map-float-eta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--forest, #123b3a);
+}
+.ia-map-tooltip {
+  position: absolute;
+  pointer-events: none;
+  z-index: 10;
+  min-width: 168px;
+  max-width: 248px;
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid var(--border, #cbd5d1);
+  border-radius: 8px;
+  padding: 7px 10px;
+  box-shadow: 0 8px 22px rgba(18, 59, 58, 0.16);
   font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--graphite, #22302e);
 }
 @media (max-height: 700px) {
   .ia-map-stage:not(.ia-map-bleed) .ia-rm-viewport {
-    min-height: 200px;
-    max-height: 225px;
+    min-height: 230px;
+  }
+}
+@media (min-height: 1000px) {
+  .ia-map-stage:not(.ia-map-bleed) .ia-rm-viewport {
+    min-height: 500px;
   }
 }
 @media (max-width: 640px) {
-  .ia-rm-head-tight {
-    flex-wrap: wrap !important;
-    align-items: center;
-    gap: 6px !important;
+  .ia-map-float-tr {
+    max-width: calc(100% - 20px);
+    overflow-x: auto;
   }
-  .ia-rm-head-tight .ia-map-title {
-    flex: 1 1 100%;
-    flex-wrap: wrap !important;
-    overflow: visible;
-    white-space: normal;
+  .ia-map-float-tl {
+    top: 46px;
   }
-  .ia-rm-head-tight .ia-map-sub {
-    display: none;
-  }
-  .ia-rm-head-tight .ia-map-controls {
-    flex: 1 1 100%;
-    width: 100%;
-    flex-wrap: wrap !important;
-    justify-content: flex-start;
-    gap: 4px;
-  }
-  .ia-rm-head-tight .ia-map-controls .ia-btn-sm {
-    padding: 3px 8px;
-    min-height: 28px;
+  .ia-map-float-btn {
+    padding: 2px 7px;
+    min-height: 26px;
   }
 }
 @media (max-width: 520px) {
   .ia-map-stage:not(.ia-map-bleed) .ia-rm-viewport {
-    min-height: 180px;
-    max-height: 240px;
+    min-height: 200px;
+    max-height: 260px;
   }
   .ia-map-stage.ia-map-bleed .ia-rm-viewport {
     min-height: 240px;
     max-height: 300px;
   }
+  .ia-map-float-legend .ia-map-legend-pos {
+    display: none;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .ia-rm-flow,
   .ia-rm-gps-pulse {
-    animation: none !important;
+    animation: none;
   }
 }
 `
@@ -265,14 +361,15 @@ export function RouteMap({
   const [ambPos, setAmbPos] = useState<AnimState>({
     x: initialPt.x,
     y: initialPt.y,
-    facingLeft: false,
+    heading: 'ne',
+    moving: false,
   })
-  const prevRef = useRef<{ caseId: string; nodeId: string | null; x: number; y: number; facingLeft: boolean }>({
+  const prevRef = useRef<{ caseId: string; nodeId: string | null; x: number; y: number; heading: AmbulanceHeading }>({
     caseId: v.caseId,
     nodeId: targetNodeId,
     x: initialPt.x,
     y: initialPt.y,
-    facingLeft: false,
+    heading: 'ne',
   })
   const rafRef = useRef<number | null>(null)
 
@@ -294,18 +391,23 @@ export function RouteMap({
     }
 
     if (caseChanged || sameNode || !prev.nodeId || prefersReduced) {
-      const nextFacing = sameNode ? prev.facingLeft : dest.x < prev.x ? true : false
+      const nextHeading: AmbulanceHeading = caseChanged
+        ? 'ne'
+        : sameNode
+          ? prev.heading
+          : headingFromVector(dest.x - prev.x, dest.y - prev.y, prev.heading)
       prevRef.current = {
         caseId: v.caseId,
         nodeId: targetNodeId,
         x: dest.x,
         y: dest.y,
-        facingLeft: caseChanged ? false : nextFacing,
+        heading: nextHeading,
       }
       setAmbPos({
         x: dest.x,
         y: dest.y,
-        facingLeft: caseChanged ? false : nextFacing,
+        heading: nextHeading,
+        moving: false,
       })
       return
     }
@@ -325,14 +427,14 @@ export function RouteMap({
     const cpPt: Point = edgeGeom ? edgeGeom.cp : { x: (startPt.x + dest.x) / 2, y: (startPt.y + dest.y) / 2 }
     const endPt: Point = { x: dest.x, y: dest.y }
     const reversed = Boolean(reverseEdge)
-    const facingLeft = dest.x < startPt.x ? true : dest.x > startPt.x ? false : prev.facingLeft
+    const initialHeading = headingFromVector(dest.x - startPt.x, dest.y - startPt.y, prev.heading)
 
     prevRef.current = {
       caseId: v.caseId,
       nodeId: targetNodeId,
       x: startPt.x,
       y: startPt.y,
-      facingLeft,
+      heading: initialHeading,
     }
 
     const edgeStart = edgeGeom ? (reversed ? edgeGeom.end : edgeGeom.start) : startPt
@@ -357,15 +459,21 @@ export function RouteMap({
               x: startPt.x + (endPt.x - startPt.x) * eased,
               y: startPt.y + (endPt.y - startPt.y) * eased,
             }
+      const nextHeading = headingFromVector(
+        pt.x - prevRef.current.x,
+        pt.y - prevRef.current.y,
+        prevRef.current.heading,
+      )
+      const done = rawT >= 1
       prevRef.current = {
         caseId: v.caseId,
         nodeId: targetNodeId,
         x: pt.x,
         y: pt.y,
-        facingLeft,
+        heading: nextHeading,
       }
-      setAmbPos({ x: pt.x, y: pt.y, facingLeft })
-      if (rawT < 1) {
+      setAmbPos({ x: pt.x, y: pt.y, heading: nextHeading, moving: !done })
+      if (!done) {
         rafRef.current = requestAnimationFrame(tick)
       } else {
         rafRef.current = null
@@ -498,14 +606,14 @@ export function RouteMap({
   const vbX = (MAP_WIDTH - vbW) / 2 + pan.x
   const vbY = (MAP_HEIGHT - vbH) / 2 + pan.y
 
-  // The SVG renders with preserveAspectRatio="xMidYMid meet" so every node and pill
-  // stays visible without clipping. Compute the fitted content rect to align HTML tooltips.
-  const meetScale =
+  // The SVG renders with preserveAspectRatio="xMidYMid meet" so every hospital stays unclipped.
+  // Compute the fitted content rect to keep HTML tooltips pixel-aligned.
+  const sliceScale =
     canvasSize.w > 0 && canvasSize.h > 0 ? Math.min(canvasSize.w / vbW, canvasSize.h / vbH) : 0
-  const renderedW = meetScale > 0 ? vbW * meetScale : 0
-  const renderedH = meetScale > 0 ? vbH * meetScale : 0
-  const offsetX = meetScale > 0 ? (canvasSize.w - renderedW) / 2 : 0
-  const offsetY = meetScale > 0 ? (canvasSize.h - renderedH) / 2 : 0
+  const renderedW = sliceScale > 0 ? vbW * sliceScale : 0
+  const renderedH = sliceScale > 0 ? vbH * sliceScale : 0
+  const offsetX = sliceScale > 0 ? (canvasSize.w - renderedW) / 2 : 0
+  const offsetY = sliceScale > 0 ? (canvasSize.h - renderedH) / 2 : 0
 
   // Track the rendered canvas box so the HTML tooltip overlay maps viewBox
   // coordinates exactly onto the meet-fitted SVG.
@@ -569,8 +677,8 @@ export function RouteMap({
     const dxPx = e.clientX - d.startClientX
     const dyPx = e.clientY - d.startClientY
     if (Math.hypot(dxPx, dyPx) > 3) d.moved = true
-    // Uniform px-per-viewBox-unit scale for meet/aspect-fit rendering
-    const pxPerUnit = Math.min(rect.width / vbW, rect.height / vbH)
+    // Uniform px-per-viewBox-unit scale for slice/full-bleed rendering
+    const pxPerUnit = Math.max(rect.width / vbW, rect.height / vbH)
     if (!Number.isFinite(pxPerUnit) || pxPerUnit <= 0) return
     const next = clampPan(
       d.startPanX - dxPx / pxPerUnit,
@@ -726,11 +834,11 @@ export function RouteMap({
   const tooltipStyle = useMemo(() => {
     if (!hover) return undefined
     const px =
-      canvasSize.w > 0 && meetScale > 0
+      canvasSize.w > 0 && sliceScale > 0
         ? ((offsetX + ((hover.x - vbX) / vbW) * renderedW) / canvasSize.w) * 100
         : ((hover.x - vbX) / vbW) * 100
     const py =
-      canvasSize.h > 0 && meetScale > 0
+      canvasSize.h > 0 && sliceScale > 0
         ? ((offsetY + ((hover.y - vbY) / vbH) * renderedH) / canvasSize.h) * 100
         : ((hover.y - vbY) / vbH) * 100
     const clampedX = Math.max(18, Math.min(82, px))
@@ -740,9 +848,22 @@ export function RouteMap({
       top: `${Math.max(10, Math.min(90, py))}%`,
       transform: above ? 'translate(-50%, calc(-100% - 14px))' : 'translate(-50%, 16px)',
     } as const
-  }, [hover, canvasSize.w, canvasSize.h, meetScale, offsetX, offsetY, renderedW, renderedH, vbX, vbY, vbW, vbH])
+  }, [hover, canvasSize.w, canvasSize.h, sliceScale, offsetX, offsetY, renderedW, renderedH, vbX, vbY, vbW, vbH])
 
   const posNode = targetNodeId ? CORRIDOR_NODES[targetNodeId] : null
+
+  // When stationary at a node, orient the 4-way isometric ambulance toward the next hop on the active/preview route
+  const displayHeading = useMemo<AmbulanceHeading>(() => {
+    if (ambPos.moving || !targetNodeId) return ambPos.heading
+    const routePath = activeRoute?.path ?? previewRoute?.path
+    if (!routePath) return ambPos.heading
+    const idx = routePath.indexOf(targetNodeId)
+    if (idx < 0 || idx >= routePath.length - 1) return ambPos.heading
+    const curr = CORRIDOR_NODES[targetNodeId]
+    const next = CORRIDOR_NODES[routePath[idx + 1]]
+    if (!curr || !next) return ambPos.heading
+    return headingFromVector(next.x - curr.x, next.y - curr.y, ambPos.heading)
+  }, [ambPos.heading, ambPos.moving, targetNodeId, activeRoute?.path, previewRoute?.path])
 
   return (
     <section
@@ -751,72 +872,77 @@ export function RouteMap({
     >
       <style>{SCOPED_CSS}</style>
 
-      {/* Single-row compact map header so map never pushes WindowBar below the fold */}
-      <div className="ia-map-head ia-rm-head-tight">
-        <div className="ia-map-title">
-          <span className="ia-chip ia-chip-neutral" style={{ whiteSpace: 'nowrap', flex: '0 0 auto' }}>
-            {v.caseId.toUpperCase()} · {posNode?.label ?? 'Unknown'}
-          </span>
-          <span
-            className="ia-map-sub"
-            title={`Illustrative Mumbai corridor · ${trafficStatus} · Simulated local graph`}
-            style={closed.length > 0 ? { color: 'var(--critical)', fontWeight: 600 } : undefined}
-          >
-            {trafficStatus} · Illustrative corridor
-          </span>
-        </div>
-        <div className="ia-map-controls" role="toolbar" aria-label="Map controls">
-          <button type="button" className="ia-btn-sm" onClick={resetView} title="Reset zoom and pan">
-            Fit
-          </button>
-          <button
-            type="button"
-            className="ia-btn-sm"
-            onClick={focusAmbulance}
-            title="Center on simulated ambulance"
-            disabled={!posNode}
-          >
-            Ambulance
-          </button>
-          <button type="button" className="ia-btn-sm" onClick={focusRoute} title="Frame active or previewed route">
-            Route
-          </button>
-          <button type="button" className="ia-btn-sm" onClick={() => zoomBy(0.22)} aria-label="Zoom in" title="Zoom in">
-            +
-          </button>
-          <button type="button" className="ia-btn-sm" onClick={() => zoomBy(-0.22)} aria-label="Zoom out" title="Zoom out">
-            −
-          </button>
-          <button
-            type="button"
-            className={'ia-btn-sm' + (schematic ? ' is-active' : '')}
-            onClick={() => setSchematic((s) => !s)}
-            aria-pressed={schematic}
-          >
-            {schematic ? 'Atlas' : 'Schematic'}
-          </button>
-          <button
-            type="button"
-            className={'ia-btn-sm' + (civicActive ? ' is-active' : '')}
-            onClick={() => setShowCivic((c) => !c)}
-            aria-pressed={civicActive}
-            disabled={schematic}
-            title={MUMBAI_CONTEXT_ATTRIBUTION}
-          >
-            OSM
-          </button>
-        </div>
-      </div>
-
       <div
         ref={canvasRef}
         className="ia-map-canvas ia-rm-viewport"
         style={{
-          background: schematic ? '#F5F5F0' : '#C8D8D7',
+          background: schematic ? '#F5F5F0' : '#ECEFE9',
           cursor: isDragging ? 'grabbing' : 'grab',
           touchAction: 'none',
         }}
       >
+        {/* Top-left floating status pill */}
+        <div className="ia-map-float-tl">
+          <span className="ia-map-pill" style={{ fontWeight: 700 }}>
+            {v.caseId.toUpperCase()} · {posNode?.label ?? 'Unknown'}
+          </span>
+          {(closed.length > 0 || trafficMult > 1) && (
+            <span
+              className={'ia-map-pill' + (closed.length > 0 ? ' is-alert' : '')}
+              title={`Illustrative Mumbai corridor · ${trafficStatus} · Simulated local graph`}
+            >
+              {trafficStatus}
+            </span>
+          )}
+        </div>
+
+        {/* Top-right floating map controls */}
+        <div className="ia-map-float-tr">
+          <div className="ia-map-float-controls" role="toolbar" aria-label="Map controls">
+            <button type="button" className="ia-map-float-btn" onClick={resetView} title="Reset zoom and pan">
+              Fit
+            </button>
+            <button
+              type="button"
+              className="ia-map-float-btn"
+              onClick={focusAmbulance}
+              title="Center on simulated ambulance"
+              disabled={!posNode}
+            >
+              Ambulance
+            </button>
+            <button type="button" className="ia-map-float-btn" onClick={focusRoute} title="Frame active or previewed route">
+              Route
+            </button>
+            <span className="ia-map-float-sep" aria-hidden="true" />
+            <button type="button" className="ia-map-float-btn" onClick={() => zoomBy(0.22)} aria-label="Zoom in" title="Zoom in">
+              +
+            </button>
+            <button type="button" className="ia-map-float-btn" onClick={() => zoomBy(-0.22)} aria-label="Zoom out" title="Zoom out">
+              −
+            </button>
+            <span className="ia-map-float-sep" aria-hidden="true" />
+            <button
+              type="button"
+              className={'ia-map-float-btn' + (schematic ? ' is-active' : '')}
+              onClick={() => setSchematic((s) => !s)}
+              aria-pressed={schematic}
+            >
+              {schematic ? 'Atlas' : 'Schematic'}
+            </button>
+            <button
+              type="button"
+              className={'ia-map-float-btn' + (civicActive ? ' is-active' : '')}
+              onClick={() => setShowCivic((c) => !c)}
+              aria-pressed={civicActive}
+              disabled={schematic}
+              title={MUMBAI_CONTEXT_ATTRIBUTION}
+            >
+              OSM
+            </button>
+          </div>
+        </div>
+
         <svg
           className="ia-rm-svg"
           viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
@@ -862,6 +988,9 @@ export function RouteMap({
               <rect width="12" height="12" fill="rgba(217, 119, 6, 0.13)" />
               <line x1="0" y1="0" x2="0" y2="12" stroke="rgba(207, 72, 61, 0.34)" strokeWidth="2.2" />
             </pattern>
+            <clipPath id="ia-rm-flood-zone-clip">
+              <path d="M 358 198 C 368 160, 415 138, 468 138 C 508 138, 536 146, 540 168 C 544 190, 514 212, 470 216 C 420 220, 354 220, 358 198 Z" />
+            </clipPath>
             <filter id="ia-rm-soft-shadow" x="-35%" y="-35%" width="170%" height="170%">
               <feDropShadow dx="0" dy="2.5" stdDeviation="2.8" floodColor="#0E2E2D" floodOpacity="0.30" />
             </filter>
@@ -902,32 +1031,33 @@ export function RouteMap({
                 y="0"
                 width={MAP_WIDTH}
                 height={MAP_HEIGHT}
-                preserveAspectRatio="xMidYMid slice"
-                style={{ filter: 'saturate(1.16) contrast(1.09) brightness(0.97)' }}
-              />
-              {/* Whisper-light veil keeps Mumbai coastline, water, and blocks vivid */}
-              <rect
-                x="0"
-                y="0"
-                width={MAP_WIDTH}
-                height={MAP_HEIGHT}
-                fill="#F5F5F0"
-                opacity="0.06"
+                preserveAspectRatio="xMidYMid meet"
+                style={{ filter: 'contrast(1.03)' }}
               />
             </g>
           )}
 
           {/* Subtle Mumbai waterlogging risk context polygon over the low-lying Sion–Kurla corridor */}
-          {closed.length > 0 && (
+          {hasFloodClosure && (
             <g pointerEvents="none" aria-hidden="true">
+              <image
+                href={FLOOD_WASH_URL}
+                x="348"
+                y="128"
+                width="206"
+                height="104"
+                preserveAspectRatio="xMidYMid meet"
+                clipPath="url(#ia-rm-flood-zone-clip)"
+                opacity="0.48"
+              />
               <path
-                d="M 358 198 C 366 164, 412 146, 466 146 C 508 146, 536 154, 540 176 C 544 198, 514 216, 470 220 C 420 224, 354 224, 358 198 Z"
+                d="M 358 198 C 368 160, 415 138, 468 138 C 508 138, 536 146, 540 168 C 544 190, 514 212, 470 216 C 420 220, 354 220, 358 198 Z"
                 fill="url(#ia-rm-flood-zone-hatch)"
                 stroke="rgba(207, 72, 61, 0.45)"
                 strokeWidth="1.2"
                 strokeDasharray="4 3"
               />
-              <g transform="translate(454 209)">
+              <g transform="translate(448 206)">
                 <rect
                   x="-54"
                   y="-7.5"
@@ -956,7 +1086,7 @@ export function RouteMap({
           {civicActive && (
             <g aria-label="BMC chronic waterlogging reference zones">
               {MUMBAI_FLOOD_ZONES.filter(
-                (z) => !(closed.length > 0 && z.id === 'MUM_FZ_SION_GANDHI'),
+                (z) => !(hasFloodClosure && z.id === 'MUM_FZ_SION_GANDHI'),
               ).map((z) => (
                 <g key={z.id} opacity="0.28">
                   <title>{z.name} · BMC static hotspot</title>
@@ -1304,39 +1434,78 @@ export function RouteMap({
 
                 {isFacility ? (
                   <>
-                    {/* Outer status ring (r=22 clearance guaranteed for all labels) */}
-                    {(isDest || isPreview || isHovered) && (
+                    {/* Outer live status ring (r=22..25 clearance guaranteed for all labels) */}
+                    {(isDest || isPreview || isHovered || !schematic) && (
                       <circle
-                        r={compactMap ? 24 : 22}
+                        r={
+                          isDest
+                            ? compactMap
+                              ? 26
+                              : 24
+                            : compactMap
+                              ? 24
+                              : 22
+                        }
                         fill={
                           isExcluded
                             ? 'rgba(197, 57, 46, 0.14)'
                             : isDest
                               ? 'rgba(15, 122, 82, 0.14)'
-                              : 'rgba(92, 114, 138, 0.12)'
+                              : isPreview
+                                ? 'rgba(92, 114, 138, 0.12)'
+                                : schematic
+                                  ? 'none'
+                                  : 'rgba(255, 255, 255, 0.28)'
                         }
-                        stroke={isExcluded ? '#C5392E' : isDest ? '#0F7A52' : '#5C728A'}
-                        strokeWidth={isDest ? 2.4 : 1.8}
+                        stroke={
+                          isExcluded
+                            ? '#C5392E'
+                            : isDest
+                              ? '#0F7A52'
+                              : isPreview
+                                ? '#5C728A'
+                                : ringColor
+                        }
+                        strokeWidth={isDest ? 2.6 : isPreview || isHovered ? 2 : 1.5}
                         strokeDasharray={isPreview ? '4 3' : undefined}
+                        opacity={isDest || isPreview || isHovered ? 1 : 0.72}
                       />
                     )}
-                    <circle
-                      r={isDest ? (compactMap ? 18 : 15) : compactMap ? 15.5 : 13}
-                      fill={isDest && !isExcluded ? '#0F4D3F' : '#FFFFFF'}
-                      stroke={ringColor}
-                      strokeWidth="3.3"
-                      filter={isExcluded ? 'url(#ia-rm-pin-alert-shadow)' : 'url(#ia-rm-soft-shadow)'}
-                    />
-                    <text
-                      y={compactMap ? 5.2 : 4.2}
-                      textAnchor="middle"
-                      fontSize={compactMap ? 14.5 : 12}
-                      fontWeight="800"
-                      fill={isDest && !isExcluded ? '#FFFFFF' : '#263331'}
-                      pointerEvents="none"
-                    >
-                      {n.id}
-                    </text>
+
+                    {schematic || !HOSPITAL_SPRITES[n.id] ? (
+                      <>
+                        <circle
+                          r={isDest ? (compactMap ? 18 : 15) : compactMap ? 15.5 : 13}
+                          fill={isDest && !isExcluded ? '#0F4D3F' : '#FFFFFF'}
+                          stroke={ringColor}
+                          strokeWidth="3.3"
+                          filter={isExcluded ? 'url(#ia-rm-pin-alert-shadow)' : 'url(#ia-rm-soft-shadow)'}
+                        />
+                        <text
+                          y={compactMap ? 5.2 : 4.2}
+                          textAnchor="middle"
+                          fontSize={compactMap ? 14.5 : 12}
+                          fontWeight="800"
+                          fill={isDest && !isExcluded ? '#FFFFFF' : '#263331'}
+                          pointerEvents="none"
+                        >
+                          {n.id}
+                        </text>
+                      </>
+                    ) : (
+                      <g pointerEvents="none">
+                        <ellipse cx="0" cy="14" rx="19" ry="7.5" fill="#123B3A" opacity="0.2" />
+                        <image
+                          href={HOSPITAL_SPRITES[n.id]}
+                          x="-24"
+                          y="-24"
+                          width="48"
+                          height="48"
+                          preserveAspectRatio="xMidYMid meet"
+                          opacity={isExcluded ? 0.62 : 0.96}
+                        />
+                      </g>
+                    )}
 
                     {/* Scannable hospital pill label with inline status + ETA */}
                     <g pointerEvents="none" filter="url(#ia-rm-pill-shadow)">
@@ -1457,7 +1626,7 @@ export function RouteMap({
             })
           })}
 
-          {/* Iconic isometric cutout ambulance PNG with smooth corridor interpolation */}
+          {/* 4-direction isometric ambulance sprite with smooth corridor interpolation */}
           {posNode && (
             <g
               transform={`translate(${ambPos.x.toFixed(1)} ${ambPos.y.toFixed(1)})`}
@@ -1475,16 +1644,14 @@ export function RouteMap({
               )}
               {/* Soft grounded shadow directly under tires */}
               <ellipse cx="0" cy="4" rx="16.5" ry="5.8" fill="#123B3A" opacity="0.24" />
-              <g transform={`scale(${ambPos.facingLeft ? -1 : 1} 1)`}>
-                <image
-                  href={AMBULANCE_ASSET_URL}
-                  x="-21"
-                  y="-25"
-                  width="42"
-                  height="32"
-                  preserveAspectRatio="xMidYMid meet"
-                />
-              </g>
+              <image
+                href={AMBULANCE_SPRITES[displayHeading]}
+                x="-22"
+                y="-24"
+                width="44"
+                height="34"
+                preserveAspectRatio="xMidYMid meet"
+              />
             </g>
           )}
         </svg>
@@ -1525,22 +1692,8 @@ export function RouteMap({
         {hover && tooltipContent && tooltipStyle && (
           <div
             role="tooltip"
-            style={{
-              position: 'absolute',
-              ...tooltipStyle,
-              pointerEvents: 'none',
-              zIndex: 10,
-              minWidth: 168,
-              maxWidth: 248,
-              background: 'rgba(255, 255, 255, 0.97)',
-              border: '1px solid #C5D3CE',
-              borderRadius: 8,
-              padding: '7px 10px',
-              boxShadow: '0 8px 22px rgba(18, 59, 58, 0.16)',
-              fontSize: 11.5,
-              lineHeight: 1.35,
-              color: '#263331',
-            }}
+            className="ia-map-tooltip"
+            style={tooltipStyle}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 3 }}>
               <strong style={{ fontSize: 12, color: '#123B3A' }}>{tooltipContent.title}</strong>
@@ -1584,62 +1737,61 @@ export function RouteMap({
             ))}
           </div>
         )}
-      </div>
-
-      <div className="ia-map-foot">
-        <div className="ia-map-legend">
-          <span>
-            <i className="ia-lg-line ia-lg-green" /> Approved
-          </span>
-          <span>
-            <i className="ia-lg-line ia-lg-slate" /> Preview
-          </span>
-          <span>
-            <i className="ia-lg-line ia-lg-red" /> Closed
-          </span>
-          {gpsPoint && (
+        {/* Bottom-left floating legend pill */}
+        <div className="ia-map-float-bl">
+          <div className="ia-map-pill ia-map-float-legend">
             <span>
-              <i
-                style={{
-                  display: 'inline-block',
-                  width: 8,
-                  height: 8,
-                  borderRadius: '50%',
-                  background: '#0E7490',
-                  border: '1.5px solid #FFFFFF',
-                  boxShadow: '0 0 0 1px #0E7490',
-                  marginRight: 4,
-                  verticalAlign: 'middle',
-                }}
-              />
-              Device GPS
+              <i className="ia-lg-line ia-lg-green" /> Approved
             </span>
-          )}
-          <span>
-            <i className="ia-lg-dot" /> {posNode?.label ?? '—'} · {time(v.positionAt)}
-          </span>
-          {otherActiveCases.length > 0 && (
-            <span
-              className="ia-chip ia-chip-neutral"
-              style={{ fontSize: 10.5, padding: '1px 7px', whiteSpace: 'nowrap' }}
-              title="Other active incidents in the dispatch queue"
-            >
-              +{otherActiveCases.length} active in queue
+            <span>
+              <i className="ia-lg-line ia-lg-slate" /> Preview
             </span>
-          )}
+            <span>
+              <i className="ia-lg-line ia-lg-red" /> Closed
+            </span>
+            {gpsPoint && (
+              <span>
+                <i
+                  style={{
+                    display: 'inline-block',
+                    width: 7,
+                    height: 7,
+                    borderRadius: '50%',
+                    background: '#0E7490',
+                    border: '1.5px solid #FFFFFF',
+                    boxShadow: '0 0 0 1px #0E7490',
+                  }}
+                />
+                GPS
+              </span>
+            )}
+            <span className="ia-map-legend-pos">
+              <i className="ia-lg-dot" /> {posNode?.label ?? '—'} · {time(v.positionAt)}
+            </span>
+            {otherActiveCases.length > 0 && (
+              <span title="Other active incidents in the dispatch queue" style={{ fontWeight: 700, color: 'var(--forest)' }}>
+                +{otherActiveCases.length} active
+              </span>
+            )}
+          </div>
         </div>
-        <div className="ia-map-eta">
-          {activeRoute ? (
-            <strong>
-              {activeRoute.low}–{activeRoute.high} min
-            </strong>
-          ) : previewRoute ? (
-            <span>
-              Preview: {previewRoute.low}–{previewRoute.high} min
-            </span>
-          ) : (
-            <span className="ia-text-bad">Route unresolved</span>
-          )}
+
+        {/* Bottom-right floating ETA pill */}
+        <div className="ia-map-float-br">
+          <div
+            className="ia-map-pill ia-map-float-eta"
+            title={civicActive ? `Illustrative Mumbai corridor · Simulated graph · ${MUMBAI_CONTEXT_ATTRIBUTION}` : 'Illustrative Mumbai corridor · Simulated local graph'}
+          >
+            {activeRoute ? (
+              <span>{activeRoute.low}–{activeRoute.high} min</span>
+            ) : previewRoute ? (
+              <span style={{ fontWeight: 600, color: 'var(--slate-ink)' }}>
+                Preview {previewRoute.low}–{previewRoute.high} min
+              </span>
+            ) : (
+              <span className="ia-text-bad">Route unresolved</span>
+            )}
+          </div>
         </div>
       </div>
     </section>

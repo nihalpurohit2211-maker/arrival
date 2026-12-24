@@ -96,7 +96,7 @@ function deadlineOf(alert?: Alert) {
   return alert && ['accepted', 'reconfirm', 'expired'].includes(alert.status) ? alert.until : null
 }
 
-export const TIGHT_THRESHOLD_MIN = 2
+const TIGHT_THRESHOLD_MIN = 2
 
 export function arrivalWindow(
   w: World,

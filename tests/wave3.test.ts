@@ -1,5 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { MIN, PRESETS, START } from '../src/domain.ts'
 import { Store } from '../src/store.ts'
 import { handle } from '../src/api.ts'
@@ -130,4 +133,35 @@ test('Wave 3: GET /api/benchmark returns real summary without streaming full ver
   assert.equal(Array.isArray(data.categories), true)
   assert.ok(data.categories.length >= 10)
   assert.equal('rows' in data, false)
+
+  // Category totals for standard variant must match overall results totals and not be all zero
+  for (const row of data.results.filter((r: { variant: string }) => r.variant === 'standard')) {
+    let completed = 0
+    let failed = 0
+    for (const cat of data.categories) {
+      completed += cat.policies[row.policy]?.completed ?? 0
+      failed += cat.policies[row.policy]?.failed ?? 0
+    }
+    assert.equal(completed, row.completed, `completed mismatch for ${row.policy}`)
+    assert.equal(failed, row.failed, `failed mismatch for ${row.policy}`)
+  }
+  const totalCompleted = data.results
+    .filter((r: { variant: string }) => r.variant === 'standard')
+    .reduce((s: number, r: { completed: number }) => s + r.completed, 0)
+  assert.ok(totalCompleted > 0)
+})
+
+test('Wave 3: GET /api/benchmark returns 404 when missing and 500 on malformed JSON', async () => {
+  const origCwd = process.cwd()
+  const dir = mkdtempSync(join(tmpdir(), 'aw-bench-'))
+  try {
+    process.chdir(dir)
+    assert.equal((await getBenchmark()).status, 404)
+    mkdirSync(join(dir, 'results'), { recursive: true })
+    writeFileSync(join(dir, 'results', 'benchmark.json'), '{not valid json')
+    assert.equal((await getBenchmark()).status, 500)
+  } finally {
+    process.chdir(origCwd)
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

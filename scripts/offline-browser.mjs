@@ -25,7 +25,7 @@ await once(server, 'listening')
 let browser
 try {
   browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM_PATH,
+    executablePath: process.env.CHROMIUM_PATH || undefined,
   })
   const context = await browser.newContext()
   const page = await context.newPage()

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CaseSummary, View } from '../src/view.ts'
 import {
   codes,
@@ -358,6 +358,9 @@ export function DispatchWorkspace({
   const [splitDesk, setSplitDesk] = useState<View | null>(null)
   const [splitBusy, setSplitBusy] = useState(false)
   const [splitError, setSplitError] = useState('')
+  const [splitStale, setSplitStale] = useState(false)
+  const prevFocusRef = useRef<HTMLElement | null>(null)
+  const drawerCloseRef = useRef<HTMLButtonElement | null>(null)
 
   const d = v.decision!
   const targetId = v.destination ?? d.best ?? null
@@ -401,15 +404,49 @@ export function DispatchWorkspace({
     if (totalCaseCount > 1) setQueueOpen(true)
   }, [totalCaseCount])
 
+  const openDrawer = useCallback((next: 'inspector' | 'needs' | 'family' | 'audit' | 'phone') => {
+    if (drawer === 'none' && typeof document !== 'undefined') {
+      prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    }
+    if (next === 'phone') {
+      const defFac = v.destination ?? d.best ?? v.facilities?.[0]?.id
+      if (defFac) setPhoneFacility(defFac)
+    }
+    setDrawer(next)
+  }, [drawer, v.destination, d.best, v.facilities])
+
+  const closeDrawer = useCallback(() => {
+    setDrawer('none')
+    const el = prevFocusRef.current
+    prevFocusRef.current = null
+    if (el && el.isConnected) {
+      requestAnimationFrame(() => el.focus())
+    }
+  }, [])
+
+  useEffect(() => {
+    if (drawer === 'none') return
+    requestAnimationFrame(() => drawerCloseRef.current?.focus())
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        closeDrawer()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [drawer, closeDrawer])
+
   useEffect(() => {
     const next = v.destination ?? d.best ?? v.facilities?.[0]?.id
     if (next) setPhoneFacility(next)
-  }, [v.destination, v.caseId])
+  }, [v.destination, d.best, v.caseId, v.facilities])
 
   useEffect(() => {
     if (!split) {
       setSplitDesk(null)
       setSplitError('')
+      setSplitStale(false)
       return
     }
     let active = true
@@ -419,9 +456,15 @@ export function DispatchWorkspace({
           `/api?role=desk&facility=${splitFacility}&caseId=${v.caseId}`,
           { cache: 'no-store' },
         )
-        if (res.ok && active) setSplitDesk(await res.json())
+        if (!active) return
+        if (res.ok) {
+          setSplitDesk(await res.json())
+          setSplitStale(false)
+        } else {
+          setSplitStale(true)
+        }
       } catch {
-        // ignore transient poll error in split pane
+        if (active) setSplitStale(true)
       }
     }
     void loadDesk()
@@ -445,7 +488,7 @@ export function DispatchWorkspace({
           caseId: splitDesk.caseId,
           version: splitDesk.version,
           epoch: splitDesk.epoch,
-          key: `split-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          key: `split-${crypto.randomUUID()}`,
           ...fields,
         }),
       })
@@ -535,10 +578,7 @@ export function DispatchWorkspace({
         <button
           type="button"
           className="ia-btn-secondary"
-          onClick={() => {
-            setPhoneFacility(v.destination!)
-            setDrawer('phone')
-          }}
+          onClick={() => openDrawer('phone')}
         >
           Record phone confirmation
         </button>
@@ -699,10 +739,119 @@ export function DispatchWorkspace({
           background: var(--surface, #ffffff);
           border-color: var(--border, #d5dfda);
         }
-        .ia-subbar-group > .ia-btn-sm.is-active {
+        .ia-subbar-group > .ia-btn-sm.is-active,
+        .ia-subbar-actions .ia-btn-sm.is-active {
           background: var(--forest, #123b3a);
           border-color: var(--forest, #123b3a);
           color: #ffffff;
+        }
+        .ia-subbar-actions .ia-btn-sm.is-active:hover:not(:disabled) {
+          background: var(--emerald-deep, #0b5239);
+          border-color: var(--emerald-deep, #0b5239);
+          color: #ffffff;
+        }
+        .ia-subbar-compact {
+          flex-wrap: nowrap;
+          gap: 8px;
+        }
+        .ia-subbar-compact .ia-subbar-left,
+        .ia-subbar-compact .ia-subbar-actions {
+          flex-wrap: nowrap;
+          gap: 5px;
+          min-width: 0;
+        }
+        .ia-subbar-compact .ia-btn-sm {
+          white-space: nowrap;
+          padding: 3px 8px;
+          min-height: 26px;
+          font-size: 12px;
+        }
+        .ia-subbar-needs-text {
+          font-size: 12px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          max-width: 260px;
+        }
+        .ia-candidate-select-btn {
+          appearance: none;
+          border: 0;
+          background: transparent;
+          padding: 0;
+          margin: 0;
+          min-height: 0;
+          width: 100%;
+          text-align: left;
+          cursor: pointer;
+          border-radius: 6px;
+          display: flex;
+          align-items: flex-start;
+          justify-content: space-between;
+          gap: 8px;
+          color: inherit;
+        }
+        .ia-candidate-select-btn:focus-visible {
+          outline: 2px solid var(--forest, #123b3a);
+          outline-offset: 2px;
+        }
+        .ia-candidate-link {
+          appearance: none;
+          border: 0;
+          background: transparent;
+          padding: 2px 4px;
+          min-height: 26px;
+          font-size: 11.5px;
+          font-weight: 600;
+          color: var(--muted, #4b5e5b);
+          cursor: pointer;
+          text-decoration: none;
+          border-radius: 5px;
+        }
+        .ia-candidate-link:hover {
+          color: var(--forest, #123b3a);
+          background: var(--surface-subtle, #f6f8f6);
+        }
+        .ia-candidate-row-actions {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 6px;
+          padding-top: 2px;
+        }
+        .ia-candidate-meta-links {
+          display: inline-flex;
+          align-items: center;
+          gap: 2px;
+        }
+        .ia-drawer-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 60;
+          background: rgba(11, 38, 37, 0.28);
+          backdrop-filter: blur(2px);
+          display: flex;
+          justify-content: flex-end;
+        }
+        .ia-drawer-sheet {
+          position: relative;
+          width: min(460px, 94vw);
+          height: 100vh;
+          background: var(--surface, #ffffff);
+          border-left: 1px solid var(--border, #cbd5d1);
+          box-shadow: var(--shadow-lg, 0 18px 44px rgba(15, 47, 46, 0.16));
+          display: flex;
+          flex-direction: column;
+          overflow: hidden;
+        }
+        .ia-drawer-sheet .ia-pane-head {
+          padding: 14px 18px;
+          border-bottom: 1px solid var(--border-subtle, #d9e1dd);
+          flex-shrink: 0;
+        }
+        .ia-drawer-sheet .ia-drawer-body {
+          flex: 1 1 auto;
+          overflow-y: auto;
+          padding: 16px 18px 24px;
         }
         .ia-provenance-strip {
           display: flex;
@@ -792,9 +941,28 @@ export function DispatchWorkspace({
           color: #7a4c08;
           white-space: nowrap;
         }
+        .ia-candidate-approve-quiet {
+          min-height: 34px;
+          padding: 4px 10px;
+          border-color: #8ab8a4;
+          background: #f5fbf8;
+          color: #0f5f40;
+          font-weight: 650;
+        }
+        .ia-candidate-approve-quiet:hover:not(:disabled) {
+          background: #e6f4ed;
+          border-color: #237b57;
+          color: #0b4a31;
+        }
+        .ia-candidate-approve-quiet:disabled {
+          opacity: 0.48;
+          border-color: var(--border, #d5dfda);
+          background: var(--canvas, #f4f6f4);
+          color: var(--muted, #51615c);
+        }
       `}</style>
-      {/* Compact workstation subbar */}
-      <div className="ia-subbar">
+      {/* Compact single-line workstation subbar */}
+      <div className="ia-subbar ia-subbar-compact">
         <div className="ia-subbar-left">
           <button
             type="button"
@@ -807,104 +975,60 @@ export function DispatchWorkspace({
             {queueOpen ? 'Hide queue' : `Queue (${visibleQueueCount})`}
           </button>
           <span className="ia-chip ia-chip-neutral">{v.caseId.toUpperCase()}</span>
-          <span style={{ fontSize: 12.5 }}>
+          <span className="ia-subbar-needs-text" title={`Required: ${formatNeeds(v.needs)}`}>
             <strong style={{ color: 'var(--muted)', fontWeight: 600 }}>Required:</strong>{' '}
             {formatNeeds(v.needs)}
           </span>
           {v.handoffException && (
-            <span className="ia-band ia-band-bad">
-              ▲ Handoff exception: {humanizeHandoffReason(v.handoffException.reason)} (review)
+            <span className="ia-band ia-band-bad" style={{ whiteSpace: 'nowrap' }}>
+              ▲ Handoff exception: {humanizeHandoffReason(v.handoffException.reason)}
             </span>
           )}
         </div>
 
-        <div className="ia-subbar-actions" style={{ gap: 6 }}>
-          {/* Group: Clinical & verification */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+        <div className="ia-subbar-actions">
+          <button
+            type="button"
+            className={'ia-btn-sm' + (drawer === 'needs' ? ' is-active' : '')}
+            onClick={() => (drawer === 'needs' ? closeDrawer() : openDrawer('needs'))}
+          >
+            Needs
+          </button>
+          <button
+            type="button"
+            className={'ia-btn-sm' + (drawer === 'phone' ? ' is-active' : '')}
+            onClick={() => (drawer === 'phone' ? closeDrawer() : openDrawer('phone'))}
+          >
+            Phone verify
+          </button>
+          <button
+            type="button"
+            className={'ia-btn-sm' + (drawer === 'family' ? ' is-active' : '')}
+            onClick={() => (drawer === 'family' ? closeDrawer() : openDrawer('family'))}
+          >
+            Family ({totalLinks})
+          </button>
+          <button
+            type="button"
+            className={'ia-btn-sm' + (drawer === 'audit' ? ' is-active' : '')}
+            onClick={() => (drawer === 'audit' ? closeDrawer() : openDrawer('audit'))}
+          >
+            Audit ({auditCount})
+          </button>
+          {onToggleSplit && (
             <button
               type="button"
-              className={'ia-btn-sm' + (drawer === 'needs' ? ' is-active' : '')}
-              onClick={() => setDrawer(drawer === 'needs' ? 'none' : 'needs')}
+              className={'ia-btn-sm' + (split ? ' is-active' : '')}
+              onClick={onToggleSplit}
             >
-              Needs
+              {split ? 'Single view' : 'Split desk'}
             </button>
-            <button
-              type="button"
-              className={'ia-btn-sm' + (drawer === 'phone' ? ' is-active' : '')}
-              onClick={() => {
-                if (drawer !== 'phone') {
-                  setPhoneFacility(v.destination ?? d.best ?? v.facilities?.[0]?.id ?? 'B')
-                  setDrawer('phone')
-                } else {
-                  setDrawer('none')
-                }
-              }}
-            >
-              Phone verify
+          )}
+          {onOpenDirector && (
+            <button type="button" className="ia-btn-sm" onClick={onOpenDirector}>
+              Demo Director
             </button>
-          </div>
-
-          <span aria-hidden="true" style={{ width: 1, height: 18, background: 'var(--border)' }} />
-
-          {/* Group: Family link (single cohesive pill cluster, direct clickable actions) */}
-          <div className="ia-subbar-group" role="group" aria-label="Family sharing controls">
-            <button
-              type="button"
-              className={'ia-btn-sm' + (drawer === 'family' ? ' is-active' : '')}
-              onClick={() => setDrawer(drawer === 'family' ? 'none' : 'family')}
-            >
-              Family ({totalLinks})
-            </button>
-            <button
-              type="button"
-              className="ia-btn-sm"
-              disabled={isClosed(v)}
-              onClick={() => send({ type: 'share', minutes: 120 })}
-            >
-              Create family link
-            </button>
-            {links.length > 0 && (
-              <a className="ia-btn-sm" href={links[0]} target="_blank" rel="noreferrer">
-                Open family
-              </a>
-            )}
-            {hasLinks && (
-              <button
-                type="button"
-                className="ia-btn-sm"
-                onClick={() => send({ type: 'revoke' })}
-              >
-                Revoke links
-              </button>
-            )}
-          </div>
-
-          <span aria-hidden="true" style={{ width: 1, height: 18, background: 'var(--border)' }} />
-
-          {/* Group: Audit, Split, Director */}
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            <button
-              type="button"
-              className={'ia-btn-sm' + (drawer === 'audit' ? ' is-active' : '')}
-              onClick={() => setDrawer(drawer === 'audit' ? 'none' : 'audit')}
-            >
-              Audit ({auditCount}) · Claims ({activeClaimsCount})
-            </button>
-            {onToggleSplit && (
-              <button
-                type="button"
-                className={'ia-btn-sm' + (split ? ' is-active' : '')}
-                onClick={onToggleSplit}
-              >
-                {split ? 'Single view' : 'Split desk'}
-              </button>
-            )}
-            {onOpenDirector && (
-              <button type="button" className="ia-btn-sm" onClick={onOpenDirector}>
-                Demo Director
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
 
@@ -1190,94 +1314,81 @@ export function DispatchWorkspace({
                     'ia-candidate-card' +
                     (isApproved ? ' is-approved' : isPreview ? ' is-preview' : '')
                   }
-                  onClick={() => setPreviewId(o.id)}
                   aria-label={`Option ${o.name}, ${badge.category}`}
                 >
-                  <div className="ia-candidate-top">
+                  <button
+                    type="button"
+                    className="ia-candidate-select-btn"
+                    onClick={() => setPreviewId(o.id)}
+                    aria-pressed={isPreview}
+                    title={`Preview route to ${nodes[o.id]?.label ?? o.name}`}
+                  >
                     <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 5,
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <strong style={{ display: 'block', fontSize: 13.5 }}>
-                          {nodes[o.id]?.label ?? o.name}
-                        </strong>
+                      <strong style={{ display: 'block', fontSize: 13.5, lineHeight: 1.25 }}>
+                        {nodes[o.id]?.label ?? o.name}
                         {isContended && (
                           <span
                             className="ia-contended-badge"
+                            style={{ marginLeft: 5, verticalAlign: 'middle' }}
                             title={`Contending units: ${contendingHere.join(', ')}`}
                           >
                             ⚡ Contended
                           </span>
                         )}
-                      </div>
-                      <span className="ia-candidate-eta">
-                        <span style={{ whiteSpace: 'nowrap' }}>{eta(o)}</span>
+                      </strong>
+                      <span className="ia-candidate-eta" style={{ fontVariantNumeric: 'tabular-nums' }}>
+                        <span>{eta(o)}</span>
                         {o.through != null && (
-                          <>
-                            {' · '}
-                            <span style={{ whiteSpace: 'nowrap' }}>through {time(o.through)}</span>
-                          </>
+                          <span> · until {time(o.through)}</span>
+                        )}
+                        {freshness.cls === 'ia-chip-warn' && (
+                          <span style={{ color: 'var(--tight-ink)', fontWeight: 600 }}> · {freshness.label}</span>
                         )}
                       </span>
                     </div>
-                    <span className={`ia-band ${badge.cls}`} style={{ whiteSpace: 'nowrap', fontSize: 11 }}>
+                    <span className={`ia-band ${badge.cls}`} style={{ whiteSpace: 'nowrap', fontSize: 10.5, flexShrink: 0 }}>
                       <span aria-hidden="true">{badge.icon}</span> {badge.label}
                     </span>
-                  </div>
+                  </button>
 
                   <p className="ia-candidate-reason">{mainReason}</p>
 
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: 6,
-                      flexWrap: 'wrap',
-                      marginTop: 2,
-                    }}
-                  >
-                    <span className={`ia-chip ${freshness.cls}`} style={{ fontSize: 11 }}>
-                      {freshness.label}
-                    </span>
-                    <div className="ia-candidate-actions" style={{ marginTop: 0 }}>
+                  <div className="ia-candidate-row-actions">
+                    <div className="ia-candidate-meta-links">
                       <button
                         type="button"
-                        className="ia-btn-sm"
-                        onClick={(e) => {
-                          e.stopPropagation()
+                        className="ia-candidate-link"
+                        onClick={() => {
                           setInspectId(o.id)
-                          setDrawer('inspector')
+                          openDrawer('inspector')
                         }}
                       >
                         Inspect
                       </button>
                       <a
-                        className="ia-btn-sm"
+                        className="ia-candidate-link"
                         href={roleUrl('desk', v.caseId, o.id)}
                         target="_blank"
                         rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
                       >
                         Desk {o.id}
                       </a>
-                      <button
-                        type="button"
-                        className={isApproved ? 'ia-btn-sm' : 'ia-btn-primary ia-btn-sm'}
-                        disabled={!canApprove}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          send({ type: 'approve', facility: o.id })
-                        }}
-                      >
-                        {isApproved ? 'Approved' : `Approve ${o.id}`}
-                      </button>
                     </div>
+                    <button
+                      type="button"
+                      className={
+                        isApproved
+                          ? 'ia-btn-sm'
+                          : !primaryAction && d.best === o.id
+                            ? 'ia-btn-primary ia-btn-sm'
+                            : 'ia-btn-secondary ia-btn-sm ia-candidate-approve-quiet'
+                      }
+                      disabled={!canApprove}
+                      style={{ minHeight: 30, padding: '3px 10px' }}
+                      onClick={() => send({ type: 'approve', facility: o.id })}
+                    >
+                      {isApproved ? 'Approved' : `Approve ${o.id}`}
+                    </button>
                   </div>
                 </article>
               )
@@ -1290,7 +1401,14 @@ export function DispatchWorkspace({
           <aside className="ia-split-desk" aria-label="Split receiving desk">
             <div className="ia-pane-head">
               <h2>Desk {splitFacility}</h2>
-              <span className="ia-chip ia-chip-neutral">v{splitDesk.version}</span>
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                {splitStale && (
+                  <span className="ia-chip ia-chip-warn" style={{ fontSize: 10, padding: '1px 6px' }} role="status">
+                    Stale
+                  </span>
+                )}
+                <span className="ia-chip ia-chip-neutral">v{splitDesk.version}</span>
+              </div>
             </div>
 
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4 }}>
@@ -1485,166 +1603,193 @@ export function DispatchWorkspace({
         secondaryAction={secondaryAction}
       />
 
-      {/* Contextual Drawers */}
+      {/* Right-hand slide-over contextual drawer overlay */}
       {drawer !== 'none' && (
-        <section className="ia-drawer" aria-label="Inspector drawer">
-          <div className="ia-pane-head">
-            <h2>
-              {drawer === 'inspector' &&
-                `Decision inspector · ${inspected ? (nodes[inspected.id]?.label ?? inspected.name) : ''}`}
-              {drawer === 'needs' && 'Clinical requirements & presets'}
-              {drawer === 'phone' && 'Dispatcher phone-verified commitment'}
-              {drawer === 'family' && `Family restricted links (${totalLinks} active)`}
-              {drawer === 'audit' &&
-                `Audit timeline (${auditCount}) & claims (${activeClaimsCount} active / ${totalClaimsCount})`}
-            </h2>
-            <button type="button" className="ia-btn-sm" onClick={() => setDrawer('none')}>
-              Close
-            </button>
-          </div>
-
-          {drawer === 'inspector' && inspected && (
-            <div className="ia-drawer-body">
-              <p style={{ fontSize: 13 }}>
-                Route:{' '}
-                <strong>
-                  {inspected.route?.path.map((id) => nodes[id]?.label ?? id).join(' → ') ||
-                    'No open route'}
-                </strong>{' '}
-                · ETA <strong>{eta(inspected)}</strong> · Through{' '}
-                <strong>{time(inspected.through)}</strong>
-              </p>
-              <ul className="ia-reason-list">
-                {inspected.reasons.map((r, i) => (
-                  <li key={i}>{humanizeText(r)}</li>
-                ))}
-              </ul>
+        <div className="ia-drawer-backdrop" onClick={closeDrawer}>
+          <section
+            className="ia-drawer-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ia-drawer-title"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ia-pane-head">
+              <h2 id="ia-drawer-title">
+                {drawer === 'inspector' &&
+                  `Decision inspector · ${inspected ? (nodes[inspected.id]?.label ?? inspected.name) : ''}`}
+                {drawer === 'needs' && 'Clinical requirements & presets'}
+                {drawer === 'phone' && 'Dispatcher phone-verified commitment'}
+                {drawer === 'family' && `Family restricted links (${totalLinks} active)`}
+                {drawer === 'audit' &&
+                  `Audit timeline (${auditCount}) & claims (${activeClaimsCount} active / ${totalClaimsCount})`}
+              </h2>
+              <button
+                ref={drawerCloseRef}
+                type="button"
+                className="ia-btn-sm"
+                onClick={closeDrawer}
+              >
+                Close
+              </button>
             </div>
-          )}
 
-          {drawer === 'needs' && (
-            <div className="ia-drawer-body">
-              <GroupedNeedsEditor v={v} send={send} onDone={() => setDrawer('none')} />
-            </div>
-          )}
-
-          {drawer === 'phone' && (
-            <div className="ia-drawer-body">
-              <p className="ia-muted">
-                Use when a desk is silent (requires fresh readiness observations for required
-                resources). Recorded explicitly as <strong>Phone-verified</strong> — never displayed
-                as Desk-accepted.
-              </p>
-              <div className="ia-form-row">
-                <label>
-                  Facility
-                  <select
-                    value={phoneFacility}
-                    onChange={(e) => setPhoneFacility(e.target.value)}
-                  >
-                    {(v.facilities ?? []).map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {nodes[f.id]?.label ?? f.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Contact role
-                  <input
-                    value={phoneRole}
-                    onChange={(e) => setPhoneRole(e.target.value)}
-                  />
-                </label>
-                <label>
-                  Minutes from now (sim)
-                  <input
-                    type="number"
-                    min={1}
-                    max={120}
-                    value={phoneMinutes}
-                    onChange={(e) =>
-                      setPhoneMinutes(Math.max(1, Math.min(120, Number(e.target.value) || 1)))
-                    }
-                    style={{ width: 96 }}
-                  />
-                </label>
-                <div style={{ display: 'inline-flex', gap: 4 }}>
-                  <button
-                    type="button"
-                    className="ia-btn-sm"
-                    onClick={() => setPhoneMinutes(10)}
-                  >
-                    +10m
-                  </button>
-                  <button
-                    type="button"
-                    className="ia-btn-sm"
-                    onClick={() => setPhoneMinutes(15)}
-                  >
-                    +15m
-                  </button>
-                </div>
-                <button
-                  type="button"
-                  className="ia-btn-primary"
-                  disabled={isClosed(v)}
-                  onClick={() => {
-                    send({
-                      type: 'phoneConfirm',
-                      facility: phoneFacility,
-                      contactRole: phoneRole,
-                      until: v.now + phoneMinutes * MIN,
-                    })
-                    setDrawer('none')
-                  }}
-                >
-                  Record phone confirmation ({time(v.now + phoneMinutes * MIN)})
-                </button>
-              </div>
-            </div>
-          )}
-
-          {drawer === 'family' && (
-            <div className="ia-drawer-body">
-              <p className="ia-muted">
-                Expiring, revocable read-only link. Shares only the approved destination,
-                estimated arrival band, and 4-step transfer progress. Exact coordinates,
-                clinical requirements, and internal notes are excluded.
-              </p>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                <span className="ia-chip ia-chip-neutral">
-                  Active links on server: {totalLinks}
-                </span>
-                <span className="ia-muted" style={{ fontSize: 12 }}>
-                  Use the Family controls in the top bar to create or revoke links.
-                </span>
-              </div>
-              {links.length > 0 ? (
+            {drawer === 'inspector' && inspected && (
+              <div className="ia-drawer-body">
+                <p style={{ fontSize: 13 }}>
+                  Route:{' '}
+                  <strong>
+                    {inspected.route?.path.map((id) => nodes[id]?.label ?? id).join(' → ') ||
+                      'No open route'}
+                  </strong>{' '}
+                  · ETA <strong>{eta(inspected)}</strong> · Through{' '}
+                  <strong>{time(inspected.through)}</strong>
+                </p>
                 <ul className="ia-reason-list">
-                  {links.map((l, idx) => (
-                    <li key={idx}>
-                      <a href={l} target="_blank" rel="noreferrer">
-                        Open family view (link #{idx + 1})
-                      </a>
-                    </li>
+                  {inspected.reasons.map((r, i) => (
+                    <li key={i}>{humanizeText(r)}</li>
                   ))}
                 </ul>
-              ) : (
-                <p className="ia-muted">
-                  No links generated in this browser tab yet.
-                  {totalLinks > 0 ? ' Existing active links can be revoked from the top bar.' : ''}
-                </p>
-              )}
-            </div>
-          )}
+              </div>
+            )}
 
-          {drawer === 'audit' && (
-            <div className="ia-drawer-body">
-              <AuditTimeline history={v.history} claims={v.claims} now={v.now} />
-            </div>
-          )}
-        </section>
+            {drawer === 'needs' && (
+              <div className="ia-drawer-body">
+                <GroupedNeedsEditor v={v} send={send} onDone={closeDrawer} />
+              </div>
+            )}
+
+            {drawer === 'phone' && (
+              <div className="ia-drawer-body">
+                <p className="ia-muted">
+                  Use when a desk is silent (requires fresh readiness observations for required
+                  resources). Recorded explicitly as <strong>Phone-verified</strong> — never displayed
+                  as Desk-accepted.
+                </p>
+                <div className="ia-form-row">
+                  <label>
+                    Facility
+                    <select
+                      value={phoneFacility}
+                      onChange={(e) => setPhoneFacility(e.target.value)}
+                    >
+                      {(v.facilities ?? []).map((f) => (
+                        <option key={f.id} value={f.id}>
+                          {nodes[f.id]?.label ?? f.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Contact role
+                    <input
+                      value={phoneRole}
+                      onChange={(e) => setPhoneRole(e.target.value)}
+                    />
+                  </label>
+                  <label>
+                    Minutes from now (sim)
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={phoneMinutes}
+                      onChange={(e) =>
+                        setPhoneMinutes(Math.max(1, Math.min(120, Number(e.target.value) || 1)))
+                      }
+                      style={{ width: 96 }}
+                    />
+                  </label>
+                  <div style={{ display: 'inline-flex', gap: 4 }}>
+                    <button
+                      type="button"
+                      className="ia-btn-sm"
+                      onClick={() => setPhoneMinutes(10)}
+                    >
+                      +10m
+                    </button>
+                    <button
+                      type="button"
+                      className="ia-btn-sm"
+                      onClick={() => setPhoneMinutes(15)}
+                    >
+                      +15m
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    className="ia-btn-primary"
+                    disabled={isClosed(v)}
+                    onClick={() => {
+                      send({
+                        type: 'phoneConfirm',
+                        facility: phoneFacility,
+                        contactRole: phoneRole,
+                        until: v.now + phoneMinutes * MIN,
+                      })
+                      closeDrawer()
+                    }}
+                  >
+                    Record phone confirmation ({time(v.now + phoneMinutes * MIN)})
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {drawer === 'family' && (
+              <div className="ia-drawer-body">
+                <p className="ia-muted">
+                  Expiring, revocable read-only link. Shares only the approved destination,
+                  estimated arrival band, and 4-step transfer progress. Exact coordinates,
+                  clinical requirements, and internal notes are excluded.
+                </p>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+                  <span className="ia-chip ia-chip-neutral">
+                    Active links on server: {totalLinks}
+                  </span>
+                  <button
+                    type="button"
+                    className="ia-btn-primary ia-btn-sm"
+                    disabled={isClosed(v)}
+                    onClick={() => send({ type: 'share', minutes: 120 })}
+                  >
+                    Create family link
+                  </button>
+                  {hasLinks && (
+                    <button
+                      type="button"
+                      className="ia-btn-sm"
+                      onClick={() => send({ type: 'revoke' })}
+                    >
+                      Revoke links
+                    </button>
+                  )}
+                </div>
+                {links.length > 0 ? (
+                  <ul className="ia-reason-list" style={{ marginTop: 12 }}>
+                    {links.map((l, idx) => (
+                      <li key={idx}>
+                        <a href={l} target="_blank" rel="noreferrer">
+                          Open family view (link #{idx + 1})
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="ia-muted" style={{ marginTop: 10 }}>
+                    No links generated in this browser tab yet.
+                    {totalLinks > 0 ? ' Existing active links can be revoked above.' : ''}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {drawer === 'audit' && (
+              <div className="ia-drawer-body">
+                <AuditTimeline history={v.history} claims={v.claims} now={v.now} />
+              </div>
+            )}
+          </section>
+        </div>
       )}
     </div>
   )

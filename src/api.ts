@@ -130,8 +130,9 @@ function familyView(w: World, c: Incident): Family {
     c.alerts.at(-1)?.status ?? '',
   )
   const review =
-    c.journey === 'enroute' &&
-    (stopped || ['no_route', 'reconfirm', 'unverified'].includes(decision.window.status))
+    (c.journey === 'enroute' &&
+      (stopped || ['no_route', 'reconfirm', 'unverified'].includes(decision.window.status))) ||
+    (c.journey === 'arrived' && stopped)
   return {
     destination: c.destination,
     eta: stopped ? null : eta,

@@ -113,8 +113,8 @@ export const MUMBAI_CONTEXT_HOSPITALS: readonly MumbaiContextHospital[] = [
     lng: 72.840501,
     area: 'Parel',
     sourceRef: 'osm:node/5099872961',
-    x: 214,
-    y: 326,
+    x: 198,
+    y: 332,
   },
   {
     id: 'MUM_029',
@@ -123,8 +123,8 @@ export const MUMBAI_CONTEXT_HOSPITALS: readonly MumbaiContextHospital[] = [
     lng: 72.854523,
     area: 'Santacruz',
     sourceRef: 'osm:node/7052303296',
-    x: 186,
-    y: 84,
+    x: 168,
+    y: 80,
   },
 ]
 
@@ -161,9 +161,9 @@ export const MUMBAI_FLOOD_ZONES: readonly MumbaiFloodZone[] = [
     id: 'MUM_FZ_ANDHERI_SUBWAY',
     name: 'Andheri Subway',
     centroid: [19.1165, 72.845],
-    x: 228,
-    y: 66,
-    rx: 30,
+    x: 324,
+    y: 52,
+    rx: 28,
     ry: 13,
   },
 ]

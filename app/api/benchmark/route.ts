@@ -32,9 +32,8 @@ type RawRow = {
   variant: string
   category: string
   policy: string
-  completed: boolean
-  firstFailed?: boolean
-  failed?: number
+  handoff: number | null
+  firstFailure: number | null
 }
 
 let cached: { mtimeMs: number; payload: unknown } | null = null
@@ -72,8 +71,8 @@ function loadBenchmark() {
     }
     const cell = entry[r.policy] ?? { completed: 0, failed: 0, total: 0 }
     cell.total++
-    if (r.completed) cell.completed++
-    if (r.firstFailed || (typeof r.failed === 'number' && r.failed > 0)) cell.failed++
+    if (r.handoff != null) cell.completed++
+    if (r.firstFailure === 1) cell.failed++
     entry[r.policy] = cell
   }
 
@@ -99,10 +98,16 @@ export async function GET() {
       status: 200,
       headers: { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' },
     })
-  } catch {
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
+      return Response.json(
+        { error: 'BENCHMARK_NOT_FOUND', message: 'Run npm run benchmark to generate results/benchmark.json.' },
+        { status: 404, headers: { 'Cache-Control': 'private, no-store' } },
+      )
+    }
     return Response.json(
-      { error: 'BENCHMARK_NOT_FOUND', message: 'Run npm run benchmark to generate results/benchmark.json.' },
-      { status: 404, headers: { 'Cache-Control': 'private, no-store' } },
+      { error: 'INTERNAL_ERROR', message: 'Failed to load benchmark results.' },
+      { status: 500, headers: { 'Cache-Control': 'private, no-store' } },
     )
   }
 }

@@ -198,3 +198,65 @@ test('Regression: activeLinkCount tracks shares safely, flood double-call reject
     store.close()
   }
 })
+
+test('Regression: needs rejected after arrive with ALREADY_ARRIVED; familyView returns under_review when arrived with stopped alert', async () => {
+  const store = new Store(':memory:')
+  try {
+    const start = (await req(store, '/api?role=dispatch')).data
+    const share = await req(store, '/api', {
+      role: 'dispatch',
+      type: 'share',
+      caseId: 'aw01',
+      version: start.version,
+      epoch: start.epoch,
+      key: 'fam-share',
+      minutes: 60,
+    })
+    const appB = await req(store, '/api', {
+      role: 'dispatch',
+      type: 'approve',
+      caseId: 'aw01',
+      version: share.data.version,
+      epoch: start.epoch,
+      key: 'fam-app-b',
+      facility: 'B',
+    })
+    const arr = await req(store, '/api', {
+      role: 'driver',
+      type: 'arrive',
+      caseId: 'aw01',
+      version: appB.data.version,
+      epoch: start.epoch,
+      key: 'fam-arr',
+    })
+    assert.equal(arr.status, 200)
+
+    const needsAfter = await req(store, '/api', {
+      role: 'crew',
+      type: 'needs',
+      caseId: 'aw01',
+      version: arr.data.version,
+      epoch: start.epoch,
+      key: 'needs-after-arr',
+      needs: ['slot', 'team', 'wideBore'],
+    })
+    assert.equal(needsAfter.status, 409)
+    assert.equal(needsAfter.data.error, 'ALREADY_ARRIVED')
+
+    const adv = await req(store, '/api', {
+      role: 'simulation',
+      type: 'advance',
+      caseId: 'aw01',
+      version: arr.data.version,
+      epoch: start.epoch,
+      key: 'fam-timeout',
+      minutes: 2,
+    })
+    assert.equal(adv.status, 200)
+    const fam = (await req(store, '/api?token=' + encodeURIComponent(share.data.token))).data
+    assert.equal(fam.status, 'under_review')
+    assert.equal(fam.eta, null)
+  } finally {
+    store.close()
+  }
+})

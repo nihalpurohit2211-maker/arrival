@@ -1,4 +1,5 @@
-import type { Command, Decision, Option, Role, Family } from '../src/domain.ts'
+import type { Command, Option, Role, Family } from '../src/domain.ts'
+import type { View } from '../src/view.ts'
 import { nodes } from '../src/roads.ts'
 import { MIN } from '../src/domain.ts'
 
@@ -28,6 +29,13 @@ export const roles: Record<Role, string> = {
   driver: 'Driver',
   simulation: 'Simulation',
 }
+export const JOURNEY_LABELS: Record<View['journey'], string> = {
+  open: 'Coordinating',
+  enroute: 'En route',
+  arrived: 'Arrived',
+  handoff: 'Handed over',
+  cancelled: 'Cancelled',
+}
 const icons: Record<Role, string> = {
   dispatch: 'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   desk: 'M5 21V3h14v18M2 21h20 M10 21v-5h4v5 M10 9h4m-2-2v4',
@@ -39,12 +47,17 @@ const icons: Record<Role, string> = {
 // Keep all 5 workspaces pinned in consistent order so switching roles in the demo never jumps or hides icons.
 // Data isolation is strictly enforced server-side by /api role projections.
 const ALL_ROLES: Role[] = ['dispatch', 'desk', 'crew', 'driver', 'simulation']
-const navByRole: Record<Role, Role[]> = {
-  dispatch: ALL_ROLES,
-  desk: ALL_ROLES,
-  crew: ALL_ROLES,
-  driver: ALL_ROLES,
-  simulation: ALL_ROLES,
+
+export function computeAcceptUntil(v: View, facility: string): number {
+  const isReconfirm = v.alert?.status === 'reconfirm'
+  if (v.eta && v.eta[1] != null) {
+    if (isReconfirm) {
+      return Math.max(v.alert?.until ?? 0, v.eta[1] + 2 * MIN)
+    }
+    const pad = facility === 'C' && v.eta[1] - v.now <= 14 * MIN ? 7 * MIN : 3 * MIN
+    return v.eta[1] + pad
+  }
+  return v.now + 16 * MIN
 }
 
 export const roleUrl = (role: Role, id: string, facility?: string) =>
@@ -52,7 +65,6 @@ export const roleUrl = (role: Role, id: string, facility?: string) =>
   new URLSearchParams({ role, caseId: id, ...(role === 'desk' ? { facility: facility || 'B' } : {}) })
 
 export function Nav({ role, id, destination }: { role: Role; id: string; destination?: string | null }) {
-  const allowed = navByRole[role] ?? [role]
   return (
     <aside className="ia-rail" aria-label="Workspace navigation">
       <a className="ia-rail-brand" href="/" title="Arrival Window home" aria-label="Arrival Window home">
@@ -64,7 +76,7 @@ export function Nav({ role, id, destination }: { role: Role; id: string; destina
         <span className="ia-rail-label">Home</span>
       </a>
       <nav aria-label="Simulator roles">
-        {allowed.map((key) => {
+        {ALL_ROLES.map((key) => {
           const isCurrent = key === role
           return (
             <a
@@ -116,43 +128,6 @@ export function Nav({ role, id, destination }: { role: Role; id: string; destina
   )
 }
 
-export function Timeline({
-  now,
-  o,
-  d,
-}: {
-  now: number
-  o?: Pick<Option, 'earliest' | 'latest' | 'handoff' | 'through'>
-  d?: Decision['window']
-}) {
-  const times = [now, o?.earliest, o?.latest, o?.handoff, d?.deadline, d?.responseDeadline].filter(
-    (x): x is number => x != null,
-  )
-  const start = Math.min(...times) - MIN,
-    end = Math.max(...times, start + 10 * MIN) + MIN,
-    span = Math.max(MIN, end - start)
-  const pct = (t: number) => Math.max(0, Math.min(100, ((t - start) / span) * 100))
-  return (
-    <div className="track" aria-hidden="true">
-      {o?.earliest != null && o.latest != null && (
-        <div
-          className="band"
-          style={{ left: pct(o.earliest) + '%', width: Math.max(3, pct(o.latest) - pct(o.earliest)) + '%' }}
-        >
-          <span>
-            {time(o.earliest)}–{time(o.latest)}
-          </span>
-        </div>
-      )}
-      {d?.deadline != null && (
-        <div className="mark deadline" style={{ left: pct(d.deadline) + '%' }}>
-          <span>Until {time(d.deadline)}</span>
-        </div>
-      )}
-    </div>
-  )
-}
-
 const familyStatusMeta: Record<string, { icon: string; text: string; cls: string }> = {
   open: { icon: '○', text: 'Coordinating destination', cls: 'ia-band-muted' },
   enroute: { icon: '●', text: 'On the way', cls: 'ia-band-ok' },
@@ -188,8 +163,38 @@ export function FamilyPanel({
   const isCancelled = f?.status === 'cancelled'
 
   return (
-    <main className="ia-family-shell">
-      <div className="ia-family-card">
+    <main className="ia-family-shell" style={{ position: 'relative', overflow: 'hidden' }}>
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 0,
+          pointerEvents: 'none',
+          overflow: 'hidden',
+        }}
+      >
+        <img
+          src="/assets/family-plate.webp"
+          alt=""
+          style={{
+            width: '100%',
+            height: '100%',
+            objectFit: 'cover',
+            opacity: 0.22,
+            filter: 'saturate(0.85)',
+          }}
+        />
+        <div
+          style={{
+            position: 'absolute',
+            inset: 0,
+            background:
+              'linear-gradient(180deg, rgba(246, 245, 240, 0.72) 0%, rgba(246, 245, 240, 0.58) 50%, rgba(246, 245, 240, 0.80) 100%)',
+          }}
+        />
+      </div>
+      <div className="ia-family-card" style={{ position: 'relative', zIndex: 1 }}>
         <div className="ia-family-brand">
           <span className="ia-family-brand-title">
             <svg viewBox="0 0 32 32" width="22" height="22" aria-hidden="true">

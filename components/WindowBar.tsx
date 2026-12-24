@@ -313,6 +313,7 @@ export function WindowBar({
         (collapsed ? ' is-collapsed' : '')
       }
       aria-label="Arrival Window commitment monitor"
+      data-coverage={band.tone}
     >
       <div className="ia-window-top">
         <div className="ia-window-identity">
@@ -375,7 +376,9 @@ export function WindowBar({
         </div>
 
         <div className="ia-window-margin-box">
-          <strong className={`ia-margin-val ${band.cls}`}>{marginText}</strong>
+          <strong className={`ia-margin-val ${band.cls}`} data-coverage={band.tone}>
+            {marginText}
+          </strong>
           <span className="ia-margin-sub">{marginSub}</span>
           {marginHint && !compact && <small className="ia-margin-hint">{marginHint}</small>}
         </div>

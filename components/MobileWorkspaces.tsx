@@ -5,7 +5,7 @@ import { PRESETS, type Needs, type PresetId, type Resource } from '../src/domain
 import type { View } from '../src/view.ts'
 import { edges, nodes } from '../src/roads.ts'
 import { evaluateFixAge, startDeviceGpsWatch, type GpsFix } from '../src/gps.ts'
-import { time, type Send } from './shared'
+import { JOURNEY_LABELS, time, type Send } from './shared'
 import { RouteMap } from './RouteMap'
 import { WindowBar } from './WindowBar'
 import { RESOURCE_GROUPS, RESOURCE_META, resourceLabel, resourceShort } from './resources'
@@ -38,15 +38,6 @@ const PRESET_ORDER: PresetId[] = [
 
 function isClosed(v: View) {
   return v.journey === 'cancelled' || v.journey === 'handoff'
-}
-
-// Human labels for raw journey tokens displayed in the crew UI.
-const JOURNEY_LABELS: Record<View['journey'], string> = {
-  open: 'Coordinating',
-  enroute: 'En route',
-  arrived: 'Arrived',
-  handoff: 'Handed over',
-  cancelled: 'Cancelled',
 }
 
 // Human place label (e.g. "C · Chembur"); never expose raw single-letter node IDs.

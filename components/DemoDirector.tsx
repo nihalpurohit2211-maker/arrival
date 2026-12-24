@@ -4,15 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { MIN, START } from '../src/domain.ts'
 import type { View } from '../src/view.ts'
 import { formatMargin } from './WindowBar'
-import { time } from './shared'
-
-const JOURNEY_LABELS: Record<View['journey'], string> = {
-  open: 'Coordinating',
-  enroute: 'En route',
-  arrived: 'Arrived',
-  handoff: 'Handed over',
-  cancelled: 'Cancelled',
-}
+import { JOURNEY_LABELS, time } from './shared'
 
 const fmtJourney = (journey: View['journey']) => JOURNEY_LABELS[journey] ?? journey
 const fmtCaseId = (id: string) => id.toUpperCase()
@@ -130,12 +122,15 @@ export function DemoDirector({
   const [stepIndex, setStepIndex] = useState<number>(() => (v ? deriveStepFromView(v) : 0))
   const [playing, setPlaying] = useState(false)
   const [speed, setSpeed] = useState<1 | 2>(1)
+  const [elapsedSec, setElapsedSec] = useState(0)
   const [busy, setBusy] = useState(false)
   const [observed, setObserved] = useState<string | null>(() => summarizeObserved(v))
   const [errorNote, setErrorNote] = useState<string | null>(null)
   const runningRef = useRef(false)
   const syncedEpochRef = useRef<string | undefined>(v?.epoch)
   const didMountSyncRef = useRef(false)
+  const runStepRef = useRef<(idx: number) => Promise<void>>(async () => {})
+  const resetFixtureRef = useRef<() => Promise<void>>(async () => {})
 
   // Derive stepIndex from live server state on mount and whenever epoch changes
   useEffect(() => {
@@ -253,6 +248,7 @@ export function DemoDirector({
     if (runningRef.current) return
     runningRef.current = true
     setPlaying(false)
+    setElapsedSec(0)
     setBusy(true)
     setErrorNote(null)
     try {
@@ -523,10 +519,13 @@ export function DemoDirector({
     }
   }
 
+  runStepRef.current = runStep
+  resetFixtureRef.current = resetFixture
+
   useEffect(() => {
     if (!playing || busy || busyExternal || isTerminal) return
     const timer = setTimeout(() => {
-      if (!runningRef.current) void runStep(liveStep)
+      if (!runningRef.current) void runStepRef.current(liveStep)
     }, speed === 2 ? 900 : 1800)
     return () => clearTimeout(timer)
   }, [playing, liveStep, speed, busy, busyExternal, isTerminal])
@@ -534,6 +533,54 @@ export function DemoDirector({
   useEffect(() => {
     if (isTerminal && playing) setPlaying(false)
   }, [isTerminal, playing])
+
+  useEffect(() => {
+    if (!playing) return
+    const timer = setInterval(() => {
+      setElapsedSec((s) => s + 1)
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [playing])
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target) {
+        if (target.isContentEditable) return
+        const tag = target.tagName
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          tag === 'BUTTON' ||
+          tag === 'A'
+        ) {
+          return
+        }
+        if (target.closest?.('input, textarea, select, button, a, [contenteditable="true"]')) {
+          return
+        }
+      }
+      if (e.code === 'Space') {
+        if (controlsBusy || isTerminal) return
+        e.preventDefault()
+        setPlaying((p) => !p)
+      } else if (e.key === 'n' || e.key === 'N') {
+        if (controlsBusy || isTerminal) return
+        e.preventDefault()
+        void runStepRef.current(liveStep)
+      } else if (e.key === 'r' || e.key === 'R') {
+        if (controlsBusy) return
+        e.preventDefault()
+        void resetFixtureRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [controlsBusy, isTerminal, liveStep])
+
+  const formattedElapsed = `${String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:${String(elapsedSec % 60).padStart(2, '0')}`
 
   const current = STEPS[Math.min(displayStep, STEPS.length - 1)]
 
@@ -666,6 +713,20 @@ export function DemoDirector({
           background: #faeccd !important;
           border-color: #d6b274 !important;
         }
+        .aw-dd-timer {
+          display: inline-flex;
+          align-items: center;
+          padding: 2px 7px;
+          border-radius: 6px;
+          background: rgba(255, 255, 255, 0.12);
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          color: #e6f3ee;
+          font-size: 11.5px;
+          font-weight: 700;
+          font-variant-numeric: tabular-nums;
+          letter-spacing: 0.03em;
+          white-space: nowrap;
+        }
         .aw-dd-err {
           color: #ffd0cc;
           font-size: 11.5px;
@@ -692,7 +753,12 @@ export function DemoDirector({
                     ? 'aw-dd-pill is-current'
                     : 'aw-dd-pill'
               return (
-                <span key={s.title} className={cls} title={s.title}>
+                <span
+                  key={s.title}
+                  className={cls}
+                  title={s.title}
+                  aria-current={i === displayStep && !isTerminal ? 'step' : undefined}
+                >
                   {i + 1}
                 </span>
               )
@@ -708,8 +774,16 @@ export function DemoDirector({
         </div>
 
         <div className="ia-director-controls aw-dd-controls">
+          <span
+            className="aw-dd-timer"
+            aria-label="Elapsed stage timer"
+            title="Elapsed presentation timer (separate from simulated 17:00 IST clock)"
+          >
+            {formattedElapsed}
+          </span>
           <button
             type="button"
+            title={playing ? 'Pause playback (Space)' : 'Play demo sequence (Space)'}
             disabled={controlsBusy || isTerminal}
             onClick={() => setPlaying((p) => !p)}
           >
@@ -718,6 +792,7 @@ export function DemoDirector({
           <button
             type="button"
             aria-label="Next step"
+            title="Next step (N)"
             disabled={controlsBusy || isTerminal}
             onClick={() => void runStep(liveStep)}
           >
@@ -725,6 +800,7 @@ export function DemoDirector({
           </button>
           <button
             type="button"
+            title="Reset demo (R)"
             disabled={controlsBusy}
             onClick={() => void resetFixture()}
           >

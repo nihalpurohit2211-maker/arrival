@@ -2,8 +2,36 @@ import type { View } from '../src/view.ts'
 
 export const MAP_WIDTH = 800
 export const MAP_HEIGHT = 450
-export const MAP_ASSET_URL = '/assets/mumbai-ivory-map.webp'
-export const AMBULANCE_ASSET_URL = '/assets/ambulance-iso.png'
+export const MAP_ASSET_URL = '/assets/mumbai-ivory-map-v2.webp'
+export const FLOOD_WASH_URL = '/assets/flood-wash.webp'
+
+export type AmbulanceHeading = 'ne' | 'se' | 'sw' | 'nw'
+
+export const AMBULANCE_SPRITES: Record<AmbulanceHeading, string> = {
+  ne: '/assets/amb-ne.webp',
+  se: '/assets/amb-se.webp',
+  sw: '/assets/amb-sw.webp',
+  nw: '/assets/amb-nw.webp',
+}
+
+export const HOSPITAL_SPRITES: Record<string, string> = {
+  A: '/assets/hosp-a.webp',
+  B: '/assets/hosp-b.webp',
+  C: '/assets/hosp-c.webp',
+  D: '/assets/hosp-d.webp',
+}
+
+export function headingFromVector(
+  dx: number,
+  dy: number,
+  previous: AmbulanceHeading = 'ne',
+): AmbulanceHeading {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy) || Math.hypot(dx, dy) < 0.5) {
+    return previous
+  }
+  if (dx >= 0) return dy < 0 ? 'ne' : 'se'
+  return dy < 0 ? 'nw' : 'sw'
+}
 
 // Approximate bounding box matching src/gps.ts for the synthetic Mumbai corridor
 export const MUMBAI_BOUNDS = {
@@ -25,65 +53,76 @@ export type CorridorNode = {
   labelOffset: { dx: number; dy: number; anchor: 'start' | 'middle' | 'end' }
 }
 
-// Logical nodes harmonized onto the 16:9 Ivory Atlas architectural backdrop (/assets/mumbai-ivory-map.webp).
-// Generous interior margins keep every node and status+ETA pill unclipped inside 800x450 under preserveAspectRatio="xMidYMid meet".
+// Measured quiet-zone centers (normalized u, v) on the 1600×900 Ivory Atlas v2 relief plate.
 // Illustrative alignment only — not surveyed WGS84 geometry.
+export const CORRIDOR_NORM = {
+  K: { u: 0.218, v: 0.526 },
+  J: { u: 0.447, v: 0.45 },
+  L: { u: 0.565, v: 0.227 },
+  A: { u: 0.305, v: 0.24 },
+  B: { u: 0.664, v: 0.361 },
+  C: { u: 0.718, v: 0.638 },
+  D: { u: 0.347, v: 0.78 },
+} as const
+
+// Logical nodes harmonized onto the 16:9 Ivory Atlas v2 architectural backdrop (/assets/mumbai-ivory-map-v2.webp).
+// Generous interior margins keep every node, building sprite, and status+ETA pill unclipped inside 800x450 under preserveAspectRatio="xMidYMid meet".
 export const CORRIDOR_NODES: Record<string, CorridorNode> = {
   K: {
     id: 'K',
-    x: 196,
-    y: 236,
+    x: Math.round(CORRIDOR_NORM.K.u * MAP_WIDTH),
+    y: Math.round(CORRIDOR_NORM.K.v * MAP_HEIGHT),
     label: 'Kurla',
     district: 'West approach',
-    labelOffset: { dx: -26, dy: 2, anchor: 'end' },
+    labelOffset: { dx: -24, dy: 2, anchor: 'end' },
   },
   J: {
     id: 'J',
-    x: 372,
-    y: 208,
+    x: Math.round(CORRIDOR_NORM.J.u * MAP_WIDTH),
+    y: Math.round(CORRIDOR_NORM.J.v * MAP_HEIGHT),
     label: 'Kurla Jct',
     district: 'Arterial interchange',
-    labelOffset: { dx: 2, dy: 28, anchor: 'middle' },
+    labelOffset: { dx: 0, dy: 26, anchor: 'middle' },
   },
   L: {
     id: 'L',
-    x: 452,
-    y: 102,
+    x: Math.round(CORRIDOR_NORM.L.u * MAP_WIDTH),
+    y: Math.round(CORRIDOR_NORM.L.v * MAP_HEIGHT),
     label: 'LBS Marg',
     district: 'Northern bypass',
-    labelOffset: { dx: 0, dy: -26, anchor: 'middle' },
+    labelOffset: { dx: 0, dy: -22, anchor: 'middle' },
   },
   A: {
     id: 'A',
-    x: 248,
-    y: 132,
+    x: Math.round(CORRIDOR_NORM.A.u * MAP_WIDTH),
+    y: Math.round(CORRIDOR_NORM.A.v * MAP_HEIGHT),
     label: 'A · BKC',
     district: 'Business district',
-    labelOffset: { dx: 0, dy: -36, anchor: 'middle' },
+    labelOffset: { dx: 0, dy: -40, anchor: 'middle' },
   },
   B: {
     id: 'B',
-    x: 528,
-    y: 168,
+    x: Math.round(CORRIDOR_NORM.B.u * MAP_WIDTH),
+    y: Math.round(CORRIDOR_NORM.B.v * MAP_HEIGHT),
     label: 'B · Sion',
     district: 'Central-east hub',
-    labelOffset: { dx: 26, dy: 0, anchor: 'start' },
+    labelOffset: { dx: 32, dy: 2, anchor: 'start' },
   },
   C: {
     id: 'C',
-    x: 576,
-    y: 288,
+    x: Math.round(CORRIDOR_NORM.C.u * MAP_WIDTH),
+    y: Math.round(CORRIDOR_NORM.C.v * MAP_HEIGHT),
     label: 'C · Chembur',
     district: 'Southeast corridor',
-    labelOffset: { dx: 0, dy: 35, anchor: 'middle' },
+    labelOffset: { dx: 0, dy: 38, anchor: 'middle' },
   },
   D: {
     id: 'D',
-    x: 298,
-    y: 350,
+    x: Math.round(CORRIDOR_NORM.D.u * MAP_WIDTH),
+    y: Math.round(CORRIDOR_NORM.D.v * MAP_HEIGHT),
     label: 'D · Parel',
     district: 'Specialist hub',
-    labelOffset: { dx: 0, dy: 34, anchor: 'middle' },
+    labelOffset: { dx: 0, dy: 36, anchor: 'middle' },
   },
 }
 

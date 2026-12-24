@@ -10,3 +10,6 @@ next-env.d.ts
 scripts/_crawl.mjs
 scripts/_visual-check.mjs
 artifacts/arrival-release/crawl/
+artifacts/claude-pack/
+artifacts/crawl-fix/
+artifacts/ui-upgrade/

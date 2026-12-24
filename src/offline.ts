@@ -100,6 +100,14 @@ export async function pendingCount(role: Mobile, caseId: string) {
   return access(scope(role, caseId), false, (s) => s.queue.length)
 }
 
+export async function discardHead(role: Mobile, caseId: string): Promise<boolean> {
+  return access(scope(role, caseId), true, (s) => {
+    if (!s.queue.length) return false
+    s.queue.shift()
+    return true
+  })
+}
+
 export async function enqueue(input: Command) {
   const { role, caseId, type, version, epoch, key, position } = input
   if (

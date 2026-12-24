@@ -58,25 +58,28 @@ const CHAPTERS: Chapter[] = [
 
 type Pt = { x: number; y: number }
 
-// Scroll story corridor layout (1200x680)
+// Scroll story corridor layout (1200x680) aligned to shared CORRIDOR_NORM ratios
 const MAP_NODES = {
-  K: { x: 195, y: 360, label: 'Kurla' },
-  J: { x: 470, y: 360, label: 'Kurla Jct' },
-  A: { x: 545, y: 168, label: 'A · BKC', sub: 'no slot' },
-  L: { x: 755, y: 148, label: 'LBS Marg' },
-  B: { x: 1010, y: 295, label: 'B · Sion', sub: '10–13m' },
-  C: { x: 830, y: 468, label: 'C · Chembur', sub: '14–17m' },
+  K: { x: 262, y: 358, label: 'Kurla' },
+  J: { x: 536, y: 306, label: 'Kurla Jct' },
+  A: { x: 366, y: 163, label: 'A · BKC', sub: 'no slot' },
+  L: { x: 678, y: 154, label: 'LBS Marg' },
+  B: { x: 797, y: 245, label: 'B · Sion', sub: '10–13m' },
+  C: { x: 862, y: 434, label: 'C · Chembur', sub: '14–17m' },
 } as const
 
-// Curved corridor control points for natural road geometry
+// Curved corridor control points aligned to shared quiet-zone geometry
 const CURVES = {
-  KJ: { p0: MAP_NODES.K, p1: { x: 332, y: 342 }, p2: MAP_NODES.J },
-  JB: { p0: MAP_NODES.J, p1: { x: 736, y: 356 }, p2: MAP_NODES.B },
-  JC: { p0: MAP_NODES.J, p1: { x: 632, y: 438 }, p2: MAP_NODES.C },
-  JLB: { p0: MAP_NODES.J, p1: { x: 700, y: 132 }, p2: MAP_NODES.B },
-  KA: { p0: MAP_NODES.K, p1: { x: 328, y: 224 }, p2: MAP_NODES.A },
-  JA: { p0: MAP_NODES.J, p1: { x: 476, y: 256 }, p2: MAP_NODES.A },
+  KJ: { p0: MAP_NODES.K, p1: { x: 396, y: 318 }, p2: MAP_NODES.J },
+  JB: { p0: MAP_NODES.J, p1: { x: 678, y: 306 }, p2: MAP_NODES.B },
+  JC: { p0: MAP_NODES.J, p1: { x: 672, y: 404 }, p2: MAP_NODES.C },
+  JLB: { p0: MAP_NODES.J, p1: { x: 682, y: 120 }, p2: MAP_NODES.B },
+  KA: { p0: MAP_NODES.K, p1: { x: 278, y: 248 }, p2: MAP_NODES.A },
+  JA: { p0: MAP_NODES.J, p1: { x: 446, y: 248 }, p2: MAP_NODES.A },
 } as const
+
+// Smooth alternate path through LBS Marg waypoint
+const JLB_PATH = `M${MAP_NODES.J.x} ${MAP_NODES.J.y} Q588 206 ${MAP_NODES.L.x} ${MAP_NODES.L.y} Q748 162 ${MAP_NODES.B.x} ${MAP_NODES.B.y}`
 
 function quadD(c: { p0: Pt; p1: Pt; p2: Pt }): string {
   return `M${c.p0.x} ${c.p0.y} Q${c.p1.x} ${c.p1.y} ${c.p2.x} ${c.p2.y}`
@@ -90,10 +93,18 @@ function quadPoint(c: { p0: Pt; p1: Pt; p2: Pt }, t: number): Pt {
   }
 }
 
-function quadAngleDeg(c: { p0: Pt; p1: Pt; p2: Pt }, t: number): number {
-  const dx = 2 * (1 - t) * (c.p1.x - c.p0.x) + 2 * t * (c.p2.x - c.p1.x)
-  const dy = 2 * (1 - t) * (c.p1.y - c.p0.y) + 2 * t * (c.p2.y - c.p1.y)
-  return (Math.atan2(dy, dx) * 180) / Math.PI
+function quadTangent(c: { p0: Pt; p1: Pt; p2: Pt }, t: number): Pt {
+  return {
+    x: 2 * (1 - t) * (c.p1.x - c.p0.x) + 2 * t * (c.p2.x - c.p1.x),
+    y: 2 * (1 - t) * (c.p1.y - c.p0.y) + 2 * t * (c.p2.y - c.p1.y),
+  }
+}
+
+function ambulanceSpriteForTangent(dx: number, dy: number): string {
+  if (dx >= 0 && dy < 0) return '/assets/amb-ne.webp'
+  if (dx >= 0 && dy >= 0) return '/assets/amb-se.webp'
+  if (dx < 0 && dy >= 0) return '/assets/amb-sw.webp'
+  return '/assets/amb-nw.webp'
 }
 
 function clamp01(n: number): number {
@@ -337,7 +348,7 @@ export function HomeStory() {
   // Starts cleanly east of Kurla (t = 0.28 on KJ curve) so sprite NEVER overlaps Kurla label
   const KJ_START_T = 0.28
   let ambPt: Pt = quadPoint(CURVES.KJ, KJ_START_T)
-  let ambAngle = quadAngleDeg(CURVES.KJ, KJ_START_T)
+  let ambTangent: Pt = quadTangent(CURVES.KJ, KJ_START_T)
   let wakeKJ = 0 // 0..1 progress along KJ curve from KJ_START_T to 1
   let wakeJC = 0 // 0..1 progress along JC curve
 
@@ -345,21 +356,29 @@ export function HomeStory() {
     const t = smoothstep((progress - 0.26) / 0.3)
     const kt = lerp(KJ_START_T, 1, t)
     ambPt = quadPoint(CURVES.KJ, kt)
-    ambAngle = quadAngleDeg(CURVES.KJ, kt)
+    ambTangent = quadTangent(CURVES.KJ, kt)
     wakeKJ = t
   } else if (progress >= 0.56 && progress < 0.8) {
     // Dramatic pause at Kurla Jct during FLOODED · 17:04 burst
     ambPt = MAP_NODES.J
     const pivotT = smoothstep((progress - 0.72) / 0.08)
-    ambAngle = lerp(quadAngleDeg(CURVES.KJ, 1), quadAngleDeg(CURVES.JC, 0), pivotT)
+    const tKJ = quadTangent(CURVES.KJ, 1)
+    const tJC = quadTangent(CURVES.JC, 0)
+    ambTangent = {
+      x: lerp(tKJ.x, tJC.x, pivotT),
+      y: lerp(tKJ.y, tJC.y, pivotT),
+    }
     wakeKJ = 1
   } else if (progress >= 0.8) {
     const t = smoothstep((progress - 0.8) / 0.17)
     ambPt = quadPoint(CURVES.JC, t)
-    ambAngle = quadAngleDeg(CURVES.JC, t)
+    ambTangent = quadTangent(CURVES.JC, t)
     wakeKJ = 1
     wakeJC = t
   }
+
+  const ambAngle = (Math.atan2(ambTangent.y, ambTangent.x) * 180) / Math.PI
+  const ambSprite = ambulanceSpriteForTangent(ambTangent.x, ambTangent.y)
 
   // Live camera pan / micro-zoom synced to ambulance & flood burst
   const mapSettleScale = lerp(1.12, 1.0, crossfadeT)
@@ -456,10 +475,10 @@ export function HomeStory() {
           height: calc(100vh - 49px);
           min-height: 540px;
           overflow: hidden;
-          background: #0f2423;
+          background: #f5f5f0;
         }
 
-        /* Layer 1: Full-bleed crisp aerial Mumbai photo */
+        /* Layer 1: Full-bleed inland daylight aerial Mumbai photo */
         .aw-hs-aerial-layer {
           position: absolute;
           inset: 0;
@@ -473,18 +492,18 @@ export function HomeStory() {
           height: 100%;
           object-fit: cover;
           object-position: center 46%;
-          filter: saturate(1.12) contrast(1.06) brightness(0.96);
+          filter: none;
           display: block;
         }
         .aw-hs-aerial-scrim {
           position: absolute;
           inset: 0;
           background:
-            linear-gradient(96deg, rgba(10, 26, 25, 0.72) 0%, rgba(12, 32, 31, 0.44) 44%, rgba(12, 32, 31, 0.14) 76%, rgba(10, 26, 25, 0.22) 100%),
-            linear-gradient(180deg, rgba(10, 26, 25, 0.28) 0%, rgba(10, 26, 25, 0.0) 35%, rgba(10, 26, 25, 0.34) 100%);
+            linear-gradient(96deg, rgba(250, 250, 246, 0.82), rgba(250, 250, 246, 0.46) 42%, transparent 72%),
+            linear-gradient(180deg, rgba(250, 250, 246, 0.38), transparent 32%);
         }
 
-        /* Layer 2: Layered soft white atmospheric clouds parting outward */
+        /* Layer 2: Real alpha cloud cutouts parting outward */
         .aw-hs-clouds {
           position: absolute;
           inset: 0;
@@ -492,32 +511,30 @@ export function HomeStory() {
           z-index: 6;
           overflow: hidden;
         }
-        .aw-hs-cloud {
+        .aw-hs-cloud-img {
           position: absolute;
-          border-radius: 50%;
-          filter: blur(28px);
+          pointer-events: none;
+          user-select: none;
           will-change: transform, opacity;
+          object-fit: contain;
         }
         .aw-hs-cloud-left {
-          width: 68vw;
-          height: 62vh;
-          top: 8%;
-          left: -18%;
-          background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.94) 0%, rgba(244, 248, 246, 0.65) 45%, rgba(244, 248, 246, 0) 76%);
+          width: 62vw;
+          max-width: 980px;
+          top: -2%;
+          left: -14%;
         }
         .aw-hs-cloud-right {
-          width: 68vw;
-          height: 60vh;
-          top: 14%;
-          right: -18%;
-          background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.92) 0%, rgba(242, 247, 244, 0.6) 44%, rgba(242, 247, 244, 0) 76%);
+          width: 60vw;
+          max-width: 960px;
+          top: 4%;
+          right: -14%;
         }
-        .aw-hs-cloud-bottom {
-          width: 96vw;
-          height: 52vh;
-          bottom: -18%;
-          left: 2%;
-          background: radial-gradient(ellipse at center, rgba(255, 255, 255, 0.96) 0%, rgba(245, 247, 243, 0.72) 48%, rgba(245, 247, 243, 0) 78%);
+        .aw-hs-cloud-wisp {
+          width: 78vw;
+          max-width: 1220px;
+          bottom: -14%;
+          left: 11%;
         }
         .aw-hs-bloom {
           position: absolute;
@@ -547,7 +564,7 @@ export function HomeStory() {
           height: 100%;
           object-fit: cover;
           object-position: center 48%;
-          filter: saturate(1.16) contrast(1.08) brightness(0.97);
+          filter: none;
           display: block;
         }
         .aw-hs-map-scrim {
@@ -646,7 +663,7 @@ export function HomeStory() {
           max-width: 560px;
         }
 
-        /* Dramatic opening hero copy over full-bleed Mumbai */
+        /* Light-first editorial opening hero copy over inland Mumbai */
         .aw-hs-hero-overlay {
           display: flex;
           flex-direction: column;
@@ -660,18 +677,17 @@ export function HomeStory() {
           font-size: 11px;
           font-weight: 700;
           letter-spacing: 0.12em;
-          color: #a9f0cf;
+          color: #123B3A;
           display: inline-flex;
           align-items: center;
           gap: 8px;
-          text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
         }
         .aw-hs-hero-kicker-dot {
           width: 7px;
           height: 7px;
           border-radius: 50%;
-          background: #34d399;
-          box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.28);
+          background: #237B57;
+          box-shadow: 0 0 0 3px rgba(35, 123, 87, 0.2);
           flex-shrink: 0;
         }
         .aw-hs-hero-overlay h1 {
@@ -679,15 +695,13 @@ export function HomeStory() {
           font-size: clamp(38px, 4.4vw, 60px);
           line-height: 1.05;
           letter-spacing: -0.022em;
-          color: #ffffff;
-          text-shadow: 0 4px 26px rgba(0, 0, 0, 0.42);
+          color: #123B3A;
         }
         .aw-hs-hero-lead {
           font-size: clamp(16px, 1.35vw, 19px);
           line-height: 1.48;
-          color: rgba(244, 249, 247, 0.94);
+          color: #243835;
           max-width: 46ch;
-          text-shadow: 0 2px 14px rgba(0, 0, 0, 0.45);
         }
         .aw-hs-actions {
           display: flex;
@@ -702,18 +716,18 @@ export function HomeStory() {
           justify-content: center;
           padding: 10px 16px;
           border-radius: 8px;
-          border: 1px solid rgba(255, 255, 255, 0.46);
-          background: rgba(16, 40, 39, 0.56);
+          border: 1px solid rgba(18, 59, 58, 0.28);
+          background: rgba(255, 255, 255, 0.86);
           backdrop-filter: blur(8px);
-          color: #ffffff;
+          color: #123B3A;
           font-size: 14px;
           font-weight: 600;
           white-space: nowrap;
           transition: background-color 150ms ease, border-color 150ms ease;
         }
         .aw-hs-btn-hero-secondary:hover {
-          background: rgba(16, 40, 39, 0.8);
-          border-color: rgba(255, 255, 255, 0.78);
+          background: #ffffff;
+          border-color: #123B3A;
         }
         .aw-hs-btn-play {
           display: inline-flex;
@@ -722,25 +736,27 @@ export function HomeStory() {
           gap: 7px;
           padding: 10px 15px;
           border-radius: 999px;
-          border: 1px solid rgba(169, 240, 207, 0.55);
-          background: rgba(18, 59, 58, 0.76);
+          border: 1px solid rgba(18, 59, 58, 0.34);
+          background: rgba(255, 255, 255, 0.9);
           backdrop-filter: blur(8px);
-          color: #ffffff;
+          color: #123B3A;
           font-size: 13.5px;
           font-weight: 650;
           white-space: nowrap;
           cursor: pointer;
-          box-shadow: 0 6px 20px rgba(0, 0, 0, 0.24);
-          transition: background-color 150ms ease, transform 150ms ease, border-color 150ms ease;
+          box-shadow: 0 6px 20px rgba(18, 59, 58, 0.12);
+          transition: background-color 150ms ease, transform 150ms ease, border-color 150ms ease, color 150ms ease;
         }
         .aw-hs-btn-play:hover {
-          background: #237b57;
-          border-color: #a9f0cf;
+          background: #123B3A;
+          border-color: #123B3A;
+          color: #ffffff;
           transform: translateY(-1px);
         }
         .aw-hs-btn-play.is-playing {
           background: #cf483d;
-          border-color: rgba(255, 255, 255, 0.65);
+          border-color: #cf483d;
+          color: #ffffff;
         }
         .aw-hs-btn-play-compact {
           display: inline-flex;
@@ -774,7 +790,7 @@ export function HomeStory() {
           gap: 14px;
           padding-top: 14px;
           margin-top: 6px;
-          border-top: 1px solid rgba(255, 255, 255, 0.24);
+          border-top: 1px solid rgba(18, 59, 58, 0.2);
           max-width: 490px;
         }
         .aw-hs-proof-item {
@@ -785,13 +801,11 @@ export function HomeStory() {
         .aw-hs-proof-item strong {
           font-size: 13.5px;
           font-weight: 750;
-          color: #ffffff;
-          text-shadow: 0 1px 10px rgba(0, 0, 0, 0.45);
+          color: #123B3A;
         }
         .aw-hs-proof-item span {
           font-size: 11.5px;
-          color: rgba(232, 243, 239, 0.88);
-          text-shadow: 0 1px 8px rgba(0, 0, 0, 0.42);
+          color: #243835;
         }
 
         /* Compact glass chapter card (replaces hero copy once scrolled past 0.20) */
@@ -799,16 +813,16 @@ export function HomeStory() {
           position: absolute;
           top: 0;
           left: 0;
-          max-width: 410px;
-          background: rgba(255, 255, 255, 0.92);
+          max-width: 285px;
+          background: rgba(255, 255, 255, 0.94);
           backdrop-filter: blur(10px);
           border: 1px solid var(--border);
           border-radius: 12px;
-          padding: 13px 16px;
+          padding: 11px 13px;
           box-shadow: 0 10px 28px rgba(18, 59, 58, 0.11);
           display: flex;
           flex-direction: column;
-          gap: 6px;
+          gap: 5px;
           will-change: opacity, transform;
         }
         .aw-hs-kicker {
@@ -935,15 +949,16 @@ export function HomeStory() {
           z-index: 12;
           padding: 6px 14px;
           border-radius: 999px;
-          background: rgba(12, 32, 31, 0.62);
+          background: rgba(250, 250, 246, 0.9);
           backdrop-filter: blur(8px);
-          border: 1px solid rgba(255, 255, 255, 0.25);
-          color: rgba(244, 249, 247, 0.95);
+          border: 1px solid rgba(18, 59, 58, 0.2);
+          color: #123B3A;
           font-size: 11.5px;
           font-weight: 650;
           letter-spacing: 0.06em;
           pointer-events: none;
           white-space: nowrap;
+          box-shadow: 0 4px 16px rgba(18, 59, 58, 0.1);
         }
 
         /* Bottom WindowBar dock + Ending Card */
@@ -982,7 +997,7 @@ export function HomeStory() {
           position: relative;
           overflow: hidden;
           border-bottom: 1px solid var(--border);
-          background: #0f2423;
+          background: #f5f5f0;
           padding: 36px 18px 28px;
         }
         .aw-hs-mobile-hero-bg {
@@ -995,14 +1010,15 @@ export function HomeStory() {
           height: 100%;
           object-fit: cover;
           object-position: center 46%;
-          filter: saturate(1.1) contrast(1.05);
+          filter: none;
           display: block;
         }
         .aw-hs-mobile-hero-bg::after {
           content: '';
           position: absolute;
           inset: 0;
-          background: linear-gradient(160deg, rgba(10, 26, 25, 0.78) 0%, rgba(12, 32, 31, 0.56) 60%, rgba(10, 26, 25, 0.74) 100%);
+          background:
+            linear-gradient(160deg, rgba(250, 250, 246, 0.88) 0%, rgba(250, 250, 246, 0.72) 55%, rgba(250, 250, 246, 0.56) 100%);
         }
         .aw-hs-mobile-hero-inner {
           position: relative;
@@ -1017,22 +1033,22 @@ export function HomeStory() {
           font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif;
           font-size: clamp(28px, 6.2vw, 42px);
           line-height: 1.08;
-          color: #ffffff;
+          color: #123B3A;
           letter-spacing: -0.02em;
         }
         .aw-hs-mobile-hero p {
           font-size: 14.5px;
           line-height: 1.48;
-          color: rgba(244, 249, 247, 0.94);
+          color: #243835;
           max-width: 48ch;
         }
         .aw-hs-mobile-map-card {
           margin-top: 8px;
           border-radius: 12px;
           overflow: hidden;
-          border: 1px solid rgba(255, 255, 255, 0.28);
+          border: 1px solid rgba(18, 59, 58, 0.16);
           background: #eef0ea;
-          box-shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+          box-shadow: 0 12px 28px rgba(18, 59, 58, 0.12);
         }
         .aw-hs-mobile-map-frame {
           position: relative;
@@ -1043,7 +1059,7 @@ export function HomeStory() {
           width: 100%;
           height: 100%;
           object-fit: cover;
-          filter: saturate(1.14) contrast(1.06);
+          filter: none;
           display: block;
         }
         .aw-hs-mobile-map-frame svg {
@@ -1191,7 +1207,7 @@ export function HomeStory() {
         aria-label="Aerial Mumbai zoom-descent and corridor story"
       >
         <div className="aw-hs-sticky">
-          {/* Layer 1: Full-bleed crisp aerial Mumbai hero photo */}
+          {/* Layer 1: Full-bleed inland daylight aerial Mumbai hero photo */}
           <div
             className="aw-hs-aerial-layer"
             style={{
@@ -1200,24 +1216,30 @@ export function HomeStory() {
             }}
             aria-hidden={aerialOpacity < 0.05}
           >
-            <img src="/assets/mumbai-aerial-hero.webp" alt="Aerial view of Mumbai corridor" />
+            <img src="/assets/hero-aerial-v2.webp" alt="Aerial view of inland Mumbai corridor with expressway, monorail, and creek" />
             <div className="aw-hs-aerial-scrim" />
           </div>
 
-          {/* Layer 2: Soft atmospheric white cloud wisps parting outward */}
-          {cloudOpacity > 0.01 && (
+          {/* Layer 2: Real alpha cloud cutouts parting outward */}
+          {cloudOpacity > 0.01 && !reducedMotion && (
             <div className="aw-hs-clouds" aria-hidden="true" style={{ opacity: cloudOpacity }}>
-              <div
-                className="aw-hs-cloud aw-hs-cloud-left"
-                style={{ transform: `translate3d(${(-cloudSpread * 38).toFixed(2)}%, 0, 0) scale(${(1 + cloudSpread * 0.16).toFixed(3)})` }}
+              <img
+                src="/assets/cloud-left.webp"
+                alt=""
+                className="aw-hs-cloud-img aw-hs-cloud-left"
+                style={{ transform: `translate3d(${(-cloudSpread * 42).toFixed(2)}%, ${(-cloudSpread * 6).toFixed(2)}%, 0) scale(${(1 + cloudSpread * 0.14).toFixed(3)})` }}
               />
-              <div
-                className="aw-hs-cloud aw-hs-cloud-right"
-                style={{ transform: `translate3d(${(cloudSpread * 38).toFixed(2)}%, 0, 0) scale(${(1 + cloudSpread * 0.16).toFixed(3)})` }}
+              <img
+                src="/assets/cloud-right.webp"
+                alt=""
+                className="aw-hs-cloud-img aw-hs-cloud-right"
+                style={{ transform: `translate3d(${(cloudSpread * 42).toFixed(2)}%, ${(-cloudSpread * 4).toFixed(2)}%, 0) scale(${(1 + cloudSpread * 0.14).toFixed(3)})` }}
               />
-              <div
-                className="aw-hs-cloud aw-hs-cloud-bottom"
-                style={{ transform: `translate3d(0, ${(cloudSpread * 34).toFixed(2)}%, 0)` }}
+              <img
+                src="/assets/cloud-wisp.webp"
+                alt=""
+                className="aw-hs-cloud-img aw-hs-cloud-wisp"
+                style={{ transform: `translate3d(0, ${(cloudSpread * 38).toFixed(2)}%, 0) scale(${(1 + cloudSpread * 0.08).toFixed(3)})` }}
               />
             </div>
           )}
@@ -1238,7 +1260,7 @@ export function HomeStory() {
               }}
             >
               <img
-                src="/assets/mumbai-ivory-map.webp"
+                src="/assets/mumbai-ivory-map-v2.webp"
                 alt="Architectural ivory relief map of Mumbai corridor"
                 className="aw-hs-photo"
               />
@@ -1309,7 +1331,7 @@ export function HomeStory() {
                   strokeLinecap="round"
                 />
                 <path
-                  d={quadD(CURVES.JLB)}
+                  d={JLB_PATH}
                   fill="none"
                   stroke="#A0B1AB"
                   strokeWidth="3.5"
@@ -1339,7 +1361,7 @@ export function HomeStory() {
 
                 {/* Active green planned corridor */}
                 <path
-                  d={showC ? `${quadD(CURVES.KJ)} Q632 438 ${MAP_NODES.C.x} ${MAP_NODES.C.y}` : `${quadD(CURVES.KJ)} Q736 356 ${MAP_NODES.B.x} ${MAP_NODES.B.y}`}
+                  d={showC ? `${quadD(CURVES.KJ)} Q${CURVES.JC.p1.x} ${CURVES.JC.p1.y} ${MAP_NODES.C.x} ${MAP_NODES.C.y}` : `${quadD(CURVES.KJ)} Q${CURVES.JB.p1.x} ${CURVES.JB.p1.y} ${MAP_NODES.B.x} ${MAP_NODES.B.y}`}
                   fill="none"
                   stroke={ill.stage === 'reconfirm' ? '#B7791F' : '#237B57'}
                   strokeWidth="9.5"
@@ -1349,7 +1371,7 @@ export function HomeStory() {
                 />
                 {ill.stage !== 'reconfirm' && (
                   <path
-                    d={showC ? `${quadD(CURVES.KJ)} Q632 438 ${MAP_NODES.C.x} ${MAP_NODES.C.y}` : `${quadD(CURVES.KJ)} Q736 356 ${MAP_NODES.B.x} ${MAP_NODES.B.y}`}
+                    d={showC ? `${quadD(CURVES.KJ)} Q${CURVES.JC.p1.x} ${CURVES.JC.p1.y} ${MAP_NODES.C.x} ${MAP_NODES.C.y}` : `${quadD(CURVES.KJ)} Q${CURVES.JB.p1.x} ${CURVES.JB.p1.y} ${MAP_NODES.B.x} ${MAP_NODES.B.y}`}
                     fill="none"
                     stroke="#D9F9EC"
                     strokeWidth="2.8"
@@ -1401,15 +1423,24 @@ export function HomeStory() {
                   />
                 )}
 
-                {/* Flood closure red-hatched band + animated concentric water ripples on J -> B */}
+                {/* Flood closure red-hatched band + flood-wash texture + animated concentric water ripples on J -> B */}
                 {showFlood && (
                   <g className="aw-hs-flood-pulse">
+                    <image
+                      href="/assets/flood-wash.webp"
+                      x={floodMid.x - 145}
+                      y={floodMid.y - 68}
+                      width="290"
+                      height="136"
+                      preserveAspectRatio="xMidYMid meet"
+                      opacity="0.52"
+                    />
                     <path
                       d={quadD(CURVES.JB)}
                       fill="none"
                       stroke="url(#aw-hs-story-flood-hatch)"
                       strokeWidth="28"
-                      opacity="0.52"
+                      opacity="0.46"
                       strokeLinecap="round"
                     />
                     <path
@@ -1488,6 +1519,7 @@ export function HomeStory() {
                 <g transform={`translate(${MAP_NODES.L.x} ${MAP_NODES.L.y})`}>
                   <circle r="10" fill="#FFFFFF" stroke="#455A56" strokeWidth="3.5" />
                   <text
+                    x="-16"
                     y="-22"
                     textAnchor="middle"
                     fontSize="15"
@@ -1503,11 +1535,20 @@ export function HomeStory() {
 
                 {/* Facility A · BKC */}
                 <g transform={`translate(${MAP_NODES.A.x} ${MAP_NODES.A.y})`} filter="url(#aw-hs-story-pin-shadow)">
+                  <image
+                    href="/assets/hosp-a.webp"
+                    x="-40"
+                    y="-48"
+                    width="80"
+                    height="68"
+                    preserveAspectRatio="xMidYMid meet"
+                    opacity="0.88"
+                  />
                   <circle r="20" fill="#FFFFFF" stroke="#CF483D" strokeWidth="5" />
                   <text y="6" textAnchor="middle" fontSize="16" fontWeight="700" fill="#263331">
                     A
                   </text>
-                  <g transform="translate(0 -44)">
+                  <g transform="translate(0 -66)">
                     <rect x="-82" y="-16" width="164" height="32" rx="16" fill="#FFFFFF" stroke="#E8B5B0" strokeWidth="2" />
                     <text y="5" textAnchor="middle" fontSize="13.5" fontWeight="700" fill="#CF483D">
                       A · BKC · no slot
@@ -1517,6 +1558,15 @@ export function HomeStory() {
 
                 {/* Facility B · Sion */}
                 <g transform={`translate(${MAP_NODES.B.x} ${MAP_NODES.B.y})`} filter="url(#aw-hs-story-pin-shadow)">
+                  <image
+                    href="/assets/hosp-b.webp"
+                    x="-42"
+                    y="-50"
+                    width="84"
+                    height="72"
+                    preserveAspectRatio="xMidYMid meet"
+                    opacity="0.9"
+                  />
                   {!showC && (
                     <circle
                       r="32"
@@ -1541,7 +1591,7 @@ export function HomeStory() {
                   >
                     B
                   </text>
-                  <g transform="translate(0 -46)">
+                  <g transform="translate(18 -68)">
                     <rect
                       x="-80"
                       y="-16"
@@ -1566,6 +1616,15 @@ export function HomeStory() {
 
                 {/* Facility C · Chembur */}
                 <g transform={`translate(${MAP_NODES.C.x} ${MAP_NODES.C.y})`} filter="url(#aw-hs-story-pin-shadow)">
+                  <image
+                    href="/assets/hosp-c.webp"
+                    x="-42"
+                    y="-50"
+                    width="84"
+                    height="72"
+                    preserveAspectRatio="xMidYMid meet"
+                    opacity="0.9"
+                  />
                   {showC && (
                     <circle r="32" fill="none" stroke="#237B57" strokeWidth="3" className="aw-hs-pulse-ring" />
                   )}
@@ -1584,7 +1643,7 @@ export function HomeStory() {
                   >
                     C
                   </text>
-                  <g transform="translate(0 44)">
+                  <g transform="translate(0 52)">
                     <rect
                       x="-92"
                       y="-16"
@@ -1607,7 +1666,7 @@ export function HomeStory() {
                   </g>
                 </g>
 
-                {/* Movie-grade Ambulance Sprite: shadow, headlight beam, iso sprite, alternating beacons */}
+                {/* Movie-grade Ambulance Sprite: shadow, headlight beam, heading-matched 4-dir iso sprite, alternating beacons */}
                 <g transform={`translate(${ambPt.x.toFixed(1)} ${ambPt.y.toFixed(1)})`}>
                   {/* Soft directional headlight beam cone ahead along travel tangent */}
                   <g transform={`rotate(${ambAngle.toFixed(1)})`}>
@@ -1620,9 +1679,9 @@ export function HomeStory() {
                   {/* Dynamic ground contact shadow */}
                   <ellipse cx="0" cy="14" rx="34" ry="12" fill="url(#aw-hs-ground-shadow)" />
 
-                  {/* Isometric ambulance sprite */}
+                  {/* Heading-matched 4-direction isometric ambulance sprite (never mirrored) */}
                   <image
-                    href="/assets/ambulance-iso.png"
+                    href={ambSprite}
                     x="-46"
                     y="-52"
                     width="92"
@@ -1823,7 +1882,7 @@ export function HomeStory() {
       {/* ==================== RESPONSIVE / REDUCED-MOTION STATIC HERO ==================== */}
       <section className="aw-hs-mobile-hero" aria-label="Arrival Window Mumbai overview">
         <div className="aw-hs-mobile-hero-bg" aria-hidden="true">
-          <img src="/assets/mumbai-aerial-hero.webp" alt="" />
+          <img src="/assets/hero-aerial-v2.webp" alt="" />
         </div>
         <div className="aw-hs-mobile-hero-inner">
           <span className="aw-hs-hero-kicker">
@@ -1844,17 +1903,20 @@ export function HomeStory() {
           </div>
           <div className="aw-hs-mobile-map-card">
             <div className="aw-hs-mobile-map-frame">
-              <img src="/assets/mumbai-ivory-map.webp" alt="Ivory relief map of Mumbai corridor" />
+              <img src="/assets/mumbai-ivory-map-v2.webp" alt="Ivory relief map of Mumbai corridor" />
               <svg viewBox="0 0 1200 680" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
                 <path d={quadD(CURVES.KJ)} fill="none" stroke="#237B57" strokeWidth="10" strokeLinecap="round" />
                 <path d={quadD(CURVES.JB)} fill="none" stroke="#CF483D" strokeWidth="8" strokeDasharray="14 10" strokeLinecap="round" />
                 <path d={quadD(CURVES.JC)} fill="none" stroke="#237B57" strokeWidth="10" strokeLinecap="round" />
                 <circle cx={MAP_NODES.K.x} cy={MAP_NODES.K.y} r="14" fill="#FFFFFF" stroke="#263331" strokeWidth="5" />
                 <circle cx={MAP_NODES.J.x} cy={MAP_NODES.J.y} r="14" fill="#FFFFFF" stroke="#263331" strokeWidth="5" />
+                <image href="/assets/hosp-a.webp" x={MAP_NODES.A.x - 36} y={MAP_NODES.A.y - 44} width="72" height="62" opacity="0.88" />
+                <image href="/assets/hosp-b.webp" x={MAP_NODES.B.x - 38} y={MAP_NODES.B.y - 46} width="76" height="66" opacity="0.9" />
+                <image href="/assets/hosp-c.webp" x={MAP_NODES.C.x - 38} y={MAP_NODES.C.y - 46} width="76" height="66" opacity="0.9" />
                 <circle cx={MAP_NODES.A.x} cy={MAP_NODES.A.y} r="22" fill="#FFFFFF" stroke="#CF483D" strokeWidth="6" />
                 <circle cx={MAP_NODES.B.x} cy={MAP_NODES.B.y} r="24" fill="#FFFFFF" stroke="#CF483D" strokeWidth="6" />
                 <circle cx={MAP_NODES.C.x} cy={MAP_NODES.C.y} r="24" fill="#123B3A" stroke="#237B57" strokeWidth="6" />
-                <image href="/assets/ambulance-iso.png" x="550" y="346" width="96" height="78" />
+                <image href="/assets/amb-se.webp" x={MAP_NODES.J.x - 42} y={MAP_NODES.J.y - 46} width="88" height="72" />
               </svg>
             </div>
           </div>

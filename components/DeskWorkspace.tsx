@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import type { View } from '../src/view.ts'
 import { codes, MIN, type Alert, type CoverageBand, type Decision, type Resource } from '../src/domain.ts'
 import { nodes } from '../src/roads.ts'
-import { replyTime, time, type Send } from './shared'
+import { computeAcceptUntil, replyTime, time, type Send } from './shared'
 import { WindowBar } from './WindowBar'
 import { RESOURCE_GROUPS, RESOURCE_META, resourceLabel, resourceShort } from './resources'
 
@@ -27,18 +27,6 @@ const SHORT_CAP_LABELS: Partial<Record<Resource, string>> = {
   trauma: 'Trauma',
   ct: 'CT',
   mri: 'MRI',
-}
-
-function computeAcceptUntil(v: View, facility: string): number {
-  const isReconfirm = v.alert?.status === 'reconfirm'
-  if (v.eta && v.eta[1] != null) {
-    if (isReconfirm) {
-      return Math.max(v.alert?.until ?? 0, v.eta[1] + 2 * MIN)
-    }
-    const pad = facility === 'C' && v.eta[1] - v.now <= 14 * MIN ? 7 * MIN : 3 * MIN
-    return v.eta[1] + pad
-  }
-  return v.now + 16 * MIN
 }
 
 function alertBadge(status: Alert['status']): { icon: string; label: string; cls: string } {
@@ -224,13 +212,14 @@ export function DeskWorkspace({
     <div className="ia-desk-layout">
       <style>{`
         .ia-desk-layout {
-          padding-bottom: 18px;
+          padding-bottom: 12px;
           min-width: 0;
           max-width: 100%;
           overflow-x: clip;
         }
         .ia-desk-grid {
-          padding-bottom: 72px;
+          padding-bottom: 84px;
+          align-items: start;
         }
         .ia-local-checklist {
           scroll-margin-bottom: 96px;
@@ -359,24 +348,29 @@ export function DeskWorkspace({
           min-height: 34px;
           padding: 5px 8px;
           border-radius: 999px;
-          border: 1.5px solid #c6d2cd;
-          background: #ffffff;
-          color: #475569;
+          border: 1.5px solid #b7791f;
+          background: #fdf4e3;
+          color: #8a5a12;
           font-size: 11.5px;
           font-weight: 600;
           cursor: pointer;
           transition: background 120ms ease, border-color 120ms ease, color 120ms ease, transform 80ms ease;
         }
         .ia-toggle-pill:hover:not(:disabled) {
-          border-color: #123b3a;
+          border-color: #8a5a12;
+          background: #faeccd;
         }
         .ia-toggle-pill:active:not(:disabled) {
           transform: scale(0.97);
         }
         .ia-toggle-pill.is-on {
-          background: #123b3a;
+          background: #fafaf6;
+          border: 1px solid #cbd5d1;
+          color: #123b3a;
+        }
+        .ia-toggle-pill.is-on:hover:not(:disabled) {
           border-color: #123b3a;
-          color: #ffffff;
+          background: #f1f6f3;
         }
         .ia-toggle-pill:disabled {
           opacity: 0.5;
@@ -392,12 +386,12 @@ export function DeskWorkspace({
           flex: 0 0 auto;
           padding: 1px 5px;
           border-radius: 999px;
-          background: #edf2f0;
-          color: #475569;
+          background: #f6e0b5;
+          color: #6b450b;
         }
         .ia-toggle-pill.is-on .ia-toggle-state {
-          background: rgba(255, 255, 255, 0.18);
-          color: #ffffff;
+          background: #e3f4ec;
+          color: #0f6242;
         }
         .ia-desk-accept-btn {
           background: #0f7a52;
@@ -770,20 +764,39 @@ export function DeskWorkspace({
           ) : (
             <div
               style={{
-                background: 'var(--canvas)',
-                border: '1px dashed var(--border)',
-                borderRadius: 8,
-                padding: 16,
+                background: 'var(--surface-soft, #f8f8f5)',
+                border: '1px solid var(--line, rgba(15, 36, 32, 0.10))',
+                borderRadius: 10,
+                padding: '18px 20px',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 18,
+                flexWrap: 'wrap',
               }}
             >
-              <strong style={{ color: 'var(--forest)', display: 'block', marginBottom: 4 }}>
-                Waiting for dispatch pre-alert
-              </strong>
-              <p className="ia-muted">
-                When dispatch approves {facilityLabel}, the inbound ETA band, required clinical
-                resources, and response deadline will appear here. Use the readiness panel on the
-                right to keep your reported capacity fresh.
-              </p>
+              <img
+                src="/assets/empty-desk.webp"
+                alt=""
+                aria-hidden="true"
+                style={{
+                  maxWidth: 190,
+                  width: '100%',
+                  height: 'auto',
+                  borderRadius: 10,
+                  opacity: 0.92,
+                  flexShrink: 0,
+                }}
+              />
+              <div style={{ flex: '1 1 200px', minWidth: 0 }}>
+                <strong style={{ color: 'var(--forest)', display: 'block', marginBottom: 4 }}>
+                  Waiting for dispatch pre-alert
+                </strong>
+                <p className="ia-muted">
+                  When dispatch approves {facilityLabel}, the inbound ETA band, required clinical
+                  resources, and response deadline will appear here. Use the readiness panel on the
+                  right to keep your reported capacity fresh.
+                </p>
+              </div>
             </div>
           )}
         </section>

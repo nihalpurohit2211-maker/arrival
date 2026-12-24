@@ -244,6 +244,7 @@ export function apply(w: World, c: Incident, cmd: Command, log: Log) {
       log('Operator cancelled the assignment')
       break
     case 'needs':
+      check(c.journey !== 'arrived', 'ALREADY_ARRIVED')
       check(
         cmd.needs?.length &&
           cmd.needs.every((x) => codes.includes(x)) &&

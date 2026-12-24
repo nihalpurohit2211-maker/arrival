@@ -10,6 +10,16 @@ import { apply } from './lifecycle.ts'
 type Result = { caseId: string; version: number; token?: string }
 const digest = (s: string) => createHash('sha256').update(s).digest('hex')
 const encode = JSON.stringify
+function canonical(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(canonical)
+  if (v && typeof v === 'object') {
+    const out: Record<string, unknown> = {}
+    for (const k of Object.keys(v as Record<string, unknown>).sort())
+      out[k] = canonical((v as Record<string, unknown>)[k])
+    return out
+  }
+  return v
+}
 
 export class Store {
   private db: DatabaseSync
@@ -26,7 +36,9 @@ export class Store {
       this.transaction(true, () => {
         const v = this.db.prepare('PRAGMA user_version').get()!.user_version
         if (v === 0) {
-          this.db.exec(readFileSync(join(process.cwd(), 'migrations', '001.sql'), 'utf8'))
+          const cwdSql = join(process.cwd(), 'migrations', '001.sql')
+          const sqlPath = existsSync(cwdSql) ? cwdSql : new URL('../migrations/001.sql', import.meta.url)
+          this.db.exec(readFileSync(sqlPath, 'utf8'))
           this.save({ ...seed(), epoch: randomUUID() })
         } else if (v !== 1) throw Error('UNKNOWN_SCHEMA')
       })
@@ -146,7 +158,7 @@ export class Store {
     return this.transaction(true, () => {
       const { key, role, type, caseId } = cmd
       if (!key || !caseId) throw Error('INVALID_COMMAND')
-      const fingerprint = digest(encode(cmd, Object.keys(cmd).sort()))
+      const fingerprint = digest(encode(canonical(cmd)))
       const receipt = this.db.prepare('SELECT * FROM receipts WHERE key=?').get(key)
       if (receipt) {
         if (receipt.fingerprint !== fingerprint) throw Error('KEY_CONFLICT')

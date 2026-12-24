@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { Command, Family, Role } from '../src/domain.ts'
 import type { View } from '../src/view.ts'
 import { cacheView, enqueue, readCache, replay, pendingCount } from '../src/offline.ts'
-import { roles, Nav, FamilyPanel, time, roleUrl, type Send } from '../components/shared'
+import { roles, JOURNEY_LABELS, Nav, FamilyPanel, time, roleUrl, type Send } from '../components/shared'
 import {
   Coordination,
   Desk,
@@ -27,6 +27,11 @@ export default function Page() {
   }
 
   const role: Role = roleParam && Object.hasOwn(roles, roleParam) ? (roleParam as Role) : 'dispatch'
+  const navigate = (nextRole: Role, nextId: string, nextFacility?: string) => {
+    const nextSearch = roleUrl(nextRole, nextId, nextFacility)
+    window.history.replaceState(null, '', nextSearch)
+    setQuery(new URLSearchParams(nextSearch))
+  }
   return (
     <Workspace
       role={role}
@@ -35,6 +40,7 @@ export default function Page() {
       token={token}
       initialDirector={query.get('director') === '1'}
       initialSplit={query.get('split') === '1'}
+      onNavigate={navigate}
     />
   )
 }
@@ -46,6 +52,7 @@ function Workspace({
   token,
   initialDirector,
   initialSplit,
+  onNavigate,
 }: {
   role: Role
   id: string
@@ -53,6 +60,7 @@ function Workspace({
   token: string | null
   initialDirector: boolean
   initialSplit: boolean
+  onNavigate: (nextRole: Role, nextId: string, nextFacility?: string) => void
 }) {
   const mobile = token === null && (role === 'crew' || role === 'driver') ? role : null
   const [v, setView] = useState<View>()
@@ -106,13 +114,25 @@ function Workspace({
           }
         }
         const response = await fetch(url, { cache: 'no-store', signal: AbortSignal.timeout(6000) })
+        const contentType = response.headers.get('content-type') ?? ''
+        const isJson = contentType.includes('application/json')
+        if (!isJson) {
+          if (stale()) return
+          setOffline(false)
+          setError(`Server returned an unexpected response (HTTP ${response.status}).`)
+          return
+        }
         const data = await response.json()
         if (stale()) return
         setOffline(false)
         if (!response.ok) {
           setView(undefined)
           setFamily(undefined)
-          setError(token !== null ? 'Tracking link invalid or expired.' : data.error)
+          setError(
+            token !== null
+              ? 'Tracking link invalid or expired.'
+              : data?.error || `Request failed (HTTP ${response.status}).`,
+          )
           if (token !== null && (response.status === 404 || response.status === 403)) {
             terminal = true
             if (timer) clearInterval(timer)
@@ -195,12 +215,17 @@ function Workspace({
           body: JSON.stringify(cmd),
           signal: AbortSignal.timeout(9000),
         })
-        const data = await response.json()
-        if (!response.ok) throw Error(data.error + ' · Review the latest state.')
+        const contentType = response.headers.get('content-type') ?? ''
+        const data = contentType.includes('application/json') ? await response.json() : null
+        if (!response.ok) {
+          throw Error(
+            (data?.error ?? `Server error (HTTP ${response.status})`) + ' · Review the latest state.',
+          )
+        }
         if (cmd.type === 'share') setLinks((prev) => ['?token=' + encodeURIComponent(data.token), ...prev])
         if (cmd.type === 'revoke') setLinks([])
         if (cmd.type === 'create' || (cmd.type === 'reset' && id !== 'aw01'))
-          location.assign(roleUrl(role, data.caseId))
+          onNavigate(role, data.caseId)
       }
     } catch (e) {
       setWriteError(e instanceof Error ? e.message : 'Update unconfirmed. Review the latest state.')
@@ -270,16 +295,7 @@ function Workspace({
             {v && (
               <>
                 <span>
-                  {v.journey === 'open'
-                    ? 'Coordinating'
-                    : v.journey === 'enroute'
-                      ? 'En route'
-                      : v.journey === 'arrived'
-                        ? 'Arrived'
-                        : v.journey === 'handoff'
-                          ? 'Handed over'
-                          : 'Cancelled'}{' '}
-                  · v{v.version}
+                  {JOURNEY_LABELS[v.journey] ?? v.journey} · v{v.version}
                 </span>
                 <strong className="ia-clock">SIM {time(v.now)} IST</strong>
               </>
@@ -367,7 +383,7 @@ function Workspace({
                 v={v}
                 send={send}
                 links={links}
-                onSelectCase={(nextId) => location.assign(roleUrl(role, nextId))}
+                onSelectCase={(nextId) => onNavigate(role, nextId)}
                 onOpenDirector={() => setDirector((d) => !d)}
                 split={split}
                 onToggleSplit={() => setSplit((s) => !s)}
@@ -378,7 +394,7 @@ function Workspace({
                 v={v}
                 send={send}
                 facility={facility}
-                onFacility={(nextFac) => location.assign(roleUrl('desk', id, nextFac))}
+                onFacility={(nextFac) => onNavigate('desk', id, nextFac)}
               />
             ) : (
               <Simulation v={v} send={send} />

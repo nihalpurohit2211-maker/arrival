@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Command } from '../src/domain.ts'
 import type { View } from '../src/view.ts'
-import { cacheView, enqueue, pendingCount, readCache, replay } from '../src/offline.ts'
+import { cacheView, discardHead, enqueue, pendingCount, readCache, replay } from '../src/offline.ts'
 
 const reload = (): Promise<typeof import('../src/offline.ts')> =>
   import('../src/offline.ts?reload=' + crypto.randomUUID())
@@ -116,6 +116,25 @@ test('no offline acceptance, approval, handoff or unscoped actions', async () =>
   ] as const)
     await assert.rejects(enqueue({ ...position, ...bad }), /INVALID_OFFLINE_ACTION/)
   assert.equal(await pendingCount('driver', 'aw01'), 0)
+})
+
+test('discardHead removes only the oldest queued item and returns false when empty', async () => {
+  const cmd: Command = { ...position, role: 'driver', caseId: 'aw03', key: 'first' }
+  assert.equal(await discardHead('driver', 'aw03'), false)
+  await enqueue(cmd)
+  await enqueue({ ...cmd, key: 'second', position: 'L' })
+  assert.equal(await pendingCount('driver', 'aw03'), 2)
+  assert.equal(await discardHead('driver', 'aw03'), true)
+  assert.equal(await pendingCount('driver', 'aw03'), 1)
+  const sent: string[] = []
+  const res = await replay('driver', 'aw03', async (_, init) => {
+    const body = parse(init)
+    sent.push(body.key)
+    return Response.json({ caseId: body.caseId, version: body.version + 1 })
+  })
+  assert.deepEqual(res, { pending: 0 })
+  assert.deepEqual(sent, ['second'])
+  assert.equal(await discardHead('driver', 'aw03'), false)
 })
 
 test('real SQLite and handler replay the same receipt after a lost HTTP reply and reject an old run', async () => {

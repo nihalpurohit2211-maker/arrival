@@ -2,13 +2,14 @@ import { chromium } from 'playwright'
 import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { once } from 'node:events'
 import { createServer } from 'node:net'
 import { setTimeout as wait } from 'node:timers/promises'
 import { mkdirSync } from 'node:fs'
 
-const SHOT_DIR = 'C:/Users/Intel/Desktop/projects/singularity/Arrival-Window/artifacts/arrival-release/baseline'
+const SHOT_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'artifacts', 'arrival-release', 'baseline')
 mkdirSync(SHOT_DIR, { recursive: true })
 
 const server = createServer().listen(0, '127.0.0.1')
